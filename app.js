@@ -1,9 +1,10 @@
-/* Tampilan, meja bersama, dan koneksi.
-   Orang pertama yang masuk menjadi pembuat meja: browsernya menjalankan permainan dan
+/* Tampilan, room, dan koneksi.
+   Room master membuat room dan mendapat kode 5 digit; teman masuk dengan kode itu. Browser room master menjalankan permainan dan
    mengirim ke tiap pemain hanya hal yang boleh dilihat pemain itu. */
 {
-  // Nama meja di server pencari PeerJS. Ganti jika ingin meja lain.
-  const TABLE = 'chicken-hand-meja-k7q2vx94tm';
+  // Awalan nama room di server pencari PeerJS, diikuti kode room.
+  const PREFIX = 'chicken-hand-k7q2vx94tm-';
+  const isCode = c => typeof c === 'string' && /^\d{5}$/.test(c);
   const WINDS = ['Timur', 'Selatan', 'Barat', 'Utara'];
   const WIND_CJK = ['東', '南', '西', '北'];
   const BOT_NAMES = ['Bot Jago', 'Bot Petok', 'Bot Kampung', 'Bot Pitik'];
@@ -25,10 +26,13 @@
 
   let mode = 'home';      // home | wait | host | guest
   let status = '';
-  let G = null;           // keadaan lengkap, hanya di pembuat meja
+  let G = null;           // keadaan lengkap, hanya di room master
   let P = null;           // paket terakhir yang ditampilkan
   let deadline = 0, sel = -1, hideResult = false;
-  let peer = null, link = null, retry = 0, heard = 0, session = 0;
+  let peer = null, link = null, heard = 0, session = 0;
+  let code = '';          // kode room yang sedang dipakai
+  let typed = '';         // isi kolom kode di halaman depan
+  let seated = false;     // pernah duduk di room ini, jadi tunggu room master bila ia hilang
   const conns = new Map(); // kursi -> koneksi
 
   /* ---------- Suara dan pesan ---------- */
@@ -53,18 +57,18 @@
     toastTimer = setTimeout(() => el.classList.remove('on'), 1800);
   }
 
-  /* ---------- Pembuat meja ---------- */
+  /* ---------- Room master ---------- */
   let botTimer, limitTimer, lastStep = -1, hostDeadline = 0;
   const botSeat = i => ({ name: BOT_NAMES[i], human: false, on: true });
   const plays = i => G.seats[i].human && G.seats[i].on;
 
   function newRoom(solo) {
-    G = { solo, seats: [{ name: myName, human: true, on: true, token }, botSeat(1), botSeat(2), botSeat(3)], opts: { rounds: 1, limit: solo ? 0 : 30 }, s: null };
+    G = { solo, code, seats: [{ name: myName, human: true, on: true, token }, botSeat(1), botSeat(2), botSeat(3)], opts: { rounds: 1, limit: solo ? 0 : 30 }, s: null };
   }
   function packet(seat) {
     const s = G.s;
     return {
-      t: 'sync', me: seat, solo: G.solo, opts: G.opts,
+      t: 'sync', me: seat, solo: G.solo, code: G.code, opts: G.opts,
       seats: G.seats.map(({ name, human, on }) => ({ name, human, on })),
       v: s && MJ.view(s, seat), left: hostDeadline ? Math.max(0, hostDeadline - Date.now()) : 0
     };
@@ -126,12 +130,12 @@
         seat = G.seats.findIndex((x, i) => i && x.human && x.token === tok);
         if (seat < 0) seat = G.seats.findIndex((x, i) => i && x.human && !x.on && x.name.toLowerCase() === name.toLowerCase());
         if (seat < 0) seat = G.seats.findIndex(x => !x.human);
-        if (seat < 0) { send(c, { t: 'bye', msg: 'Meja sudah penuh, 4 orang sedang bermain.' }); setTimeout(() => c.close(), 500); return; }
+        if (seat < 0) { send(c, { t: 'bye', msg: 'Room sudah penuh, 4 orang sedang bermain.' }); setTimeout(() => c.close(), 500); return; }
         const old = conns.get(seat);
         if (old && old !== c) { send(old, { t: 'bye', msg: 'Kursi ini dibuka di tab lain.' }); setTimeout(() => old.close(), 500); }
         conns.set(seat, c);
         G.seats[seat] = { name, human: true, on: true, token: tok };
-        // Samakan catatan semua orang di meja.
+        // Samakan catatan semua orang di room.
         REC.merge(m.hist);
         for (const x of conns.values()) send(x, { t: 'hist', list: REC.all() });
         toast(name + ' masuk');
@@ -167,16 +171,23 @@
   }
   function wait(msg) { status = msg; if (mode === 'wait' || mode === 'home') { mode = 'wait'; render(); } else toast(msg); }
 
-  // Nama meja hanya bisa dipegang satu orang. Yang berhasil jadi pembuat meja, yang lain bergabung.
-  function enter() {
-    if (typeof Peer === 'undefined') { mode = 'home'; status = 'Bagian koneksi gagal dimuat. Periksa internet, lalu muat ulang halaman.'; return render(); }
+  function noPeer() {
+    if (typeof Peer !== 'undefined') return false;
+    mode = 'home'; status = 'Bagian koneksi gagal dimuat. Periksa internet, lalu muat ulang halaman.';
+    render();
+    return true;
+  }
+  // Room master: buka room baru, atau buka lagi room yang tersimpan di G setelah muat ulang.
+  function openRoom() {
+    if (noPeer()) return;
     closePeer();
+    code = G ? G.code : String(10000 + crypto.getRandomValues(new Uint32Array(1))[0] % 90000);
     const my = session;
-    wait(G ? 'Membuka kembali meja…' : 'Mencari meja…');
-    peer = new Peer(TABLE);
+    wait(G ? `Membuka kembali room ${code}…` : 'Membuat room…');
+    peer = new Peer(PREFIX + code);
     peer.on('open', () => {
       if (my !== session) return;
-      mode = 'host'; retry = 0; status = '';
+      mode = 'host'; status = '';
       if (!G) newRoom(false);
       sync();
     });
@@ -187,11 +198,10 @@
     peer.on('error', e => {
       if (my !== session) return;
       if (e.type === 'unavailable-id' && mode !== 'host') {
-        // Setelah muat ulang, server kadang masih mengingat sambungan lama kita.
-        if (G && retry++ < 8) return void setTimeout(() => my === session && enter(), 2500);
-        G = null; store.set('sessionStorage', 'room', null); retry = 0;
-        join();
-      } else if (mode !== 'host') again('Server pencari meja belum bisa dihubungi, mencoba lagi…', enter);
+        // Room baru: kode sudah dipakai orang lain, ambil kode lain.
+        // Muat ulang: server kadang masih mengingat sambungan lama kita, tunggu sebentar.
+        setTimeout(() => my === session && openRoom(), G ? 2500 : 300);
+      } else if (mode !== 'host') again('Server room belum bisa dihubungi, mencoba lagi…', openRoom);
       else console.warn('Koneksi', e.type);
     });
   }
@@ -203,16 +213,17 @@
   }
   function reconnect(msg) { again(msg, join); }
   function join() {
+    if (noPeer()) return;
     closePeer();
     const my = session;
-    if (mode !== 'guest') wait('Bergabung ke meja…');
+    if (mode !== 'guest') wait(`Masuk ke room ${code}…`);
     peer = new Peer();
     const slow = setTimeout(() => {
-      if (my === session) reconnect('Belum tersambung ke pembuat meja. Kalau terus begini, coba jaringan lain, misalnya hotspot.');
+      if (my === session) reconnect('Belum tersambung ke room master. Kalau terus begini, coba jaringan lain, misalnya hotspot.');
     }, 15000);
     peer.on('open', () => {
       if (my !== session) return;
-      link = peer.connect(TABLE, { reliable: true });
+      link = peer.connect(PREFIX + code, { reliable: true });
       link.on('open', () => { heard = Date.now(); send(link, { t: 'join', name: myName, token, hist: REC.all() }); });
       link.on('data', m => {
         if (my !== session || !m) return;
@@ -222,8 +233,8 @@
         else if (m.t === 'hist') { if (REC.merge(m.list) && document.getElementById('stats').open) fillStats(); }
         else if (m.t === 'bye') { closePeer(); home(m.msg); }
         else if (m.t === 'sync') {
-          mode = 'guest'; status = '';
-          store.set('sessionStorage', 'guest', true);
+          mode = 'guest'; status = ''; seated = true;
+          store.set('sessionStorage', 'guest', code);
           receive(m);
         }
       });
@@ -232,31 +243,106 @@
     peer.on('error', e => {
       if (my !== session) return;
       clearTimeout(slow);
-      // Belum pernah duduk dan mejanya sudah tidak ada: coba dari awal, mungkin kita yang membuka meja.
-      if (e.type === 'peer-unavailable' && mode !== 'guest') again('Mencari meja…', enter);
-      else reconnect('Menunggu pembuat meja kembali…');
+      if (e.type !== 'peer-unavailable') reconnect('Server room belum bisa dihubungi, mencoba lagi…');
+      else if (seated) reconnect('Menunggu room master kembali…');
+      else { closePeer(); home(`Room ${code} tidak ditemukan. Periksa lagi kodenya.`); }
     });
   }
   function home(msg = '') {
     clearTimeout(botTimer); clearTimeout(limitTimer);
-    G = P = null; mode = 'home'; status = msg; retry = 0; lastStep = -1; hostDeadline = 0;
+    G = P = null; mode = 'home'; status = msg; seated = false; lastStep = -1; hostDeadline = 0;
     store.set('sessionStorage', 'room', null);
     store.set('sessionStorage', 'guest', null);
     render();
   }
   function leave() {
     if (mode === 'guest') send(link, { t: 'leave' });
-    for (const c of conns.values()) send(c, { t: 'bye', msg: 'Pembuat meja menutup permainan.' });
+    for (const c of conns.values()) send(c, { t: 'bye', msg: 'Room master menutup room.' });
     const p = peer; peer = null; conns.clear(); session++;
     if (p) setTimeout(() => p.destroy(), 600); // beri waktu agar pesan terakhir terkirim
     home();
   }
+
+  /* ---------- Susunan ubin di tangan ---------- */
+  // null berarti otomatis. Setelah digeser, isinya urutan ubin buatan pemain; hanya ada di browser ini.
+  let manual = null, dropped = -1, freshMoved = false;
+  let drag = null, skipClick = false;
+  const shown = () => manual || P.v.hand;
+
+  // Cocokkan susunan manual dengan tangan terbaru: buang yang sudah pergi, tambah yang baru di ujung.
+  function reconcile(hand) {
+    const want = MJ.count(hand), have = MJ.count(manual);
+    const take = i => { have[manual[i]]--; manual.splice(i, 1); };
+    if (dropped >= 0 && have[manual[dropped]] > want[manual[dropped]]) take(dropped);
+    for (let i = manual.length - 1; i >= 0; i--) if (have[manual[i]] > want[manual[i]]) take(i);
+    for (const t of hand) if (have[t] < want[t]) { manual.push(t); have[t]++; }
+    dropped = -1;
+  }
+  function moveDrag(e) {
+    const { el } = drag, box = el.parentNode;
+    const over = [...box.children].find(b => {
+      if (b === el) return false;
+      const r = b.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    });
+    if (over) {
+      // Yang dipindah ubin lain, supaya ubin yang sedang disentuh tidak lepas dari jari.
+      if (el.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        for (let n; (n = el.nextElementSibling);) { box.insertBefore(n, el); if (n === over) break; }
+      } else {
+        for (let n; (n = el.previousElementSibling);) { el.after(n); if (n === over) break; }
+      }
+    }
+    el.style.transform = 'none';
+    const r = el.getBoundingClientRect();
+    el.style.transform = `translate(${e.clientX - drag.dx - r.left}px, ${e.clientY - drag.dy - r.top}px) scale(1.06)`;
+  }
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    if (!d.on) return;
+    skipClick = true; setTimeout(() => (skipClick = false), 50);
+    const now = P && P.v ? shown() : [];
+    // Tangan boleh bertambah ubin baru selama menggeser. Kalau berubah selain itu, batalkan geseran.
+    if (e.type === 'pointerup' && d.base.every((t, i) => now[i] === t)) {
+      const order = [...d.el.parentNode.children].map(b => +b.dataset.i);
+      for (let i = order.length; i < now.length; i++) order.push(i);
+      if (order.some((x, i) => x !== i)) {
+        if (order[order.length - 1] !== now.length - 1) freshMoved = true;
+        manual = order.map(i => now[i]);
+        sel = sel < 0 ? -1 : order.indexOf(sel);
+      }
+    }
+    render();
+  }
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.hand button');
+    if (!el || drag || e.button || !P || !P.v || P.v.phase === 'end') return;
+    const r = el.getBoundingClientRect();
+    drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, base: shown().slice(), on: false };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.on) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+      if (!drag.el.isConnected) { drag = null; return; }
+      drag.on = true;
+      drag.el.classList.add('drag');
+    }
+    moveDrag(e);
+  });
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
 
   /* ---------- Menerima keadaan terbaru ---------- */
   function receive(p) {
     const old = P && P.v, v = p.v;
     if (!old || !v || String(old.hand) !== String(v.hand)) sel = -1;
     if (v && v.phase !== 'end') hideResult = false;
+    if (!old || !v || old.handNo !== v.handNo) manual = null;
+    if (manual) reconcile(v.hand);
+    if (!old || !v || old.step !== v.step) freshMoved = false;
     P = p;
     deadline = p.left ? Date.now() + p.left : 0;
     if (old && v && old.step !== v.step && old.handNo === v.handNo) {
@@ -274,6 +360,7 @@
 
   /* ---------- Tampilan ---------- */
   function render() {
+    if (drag && drag.on) return; // tunggu sampai ubin dilepas
     const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
     app.innerHTML = (mode === 'host' || mode === 'guest') && P ? (P.v ? tableHTML() : lobbyHTML()) : homeHTML();
     if (key) { const el = app.querySelector(`[data-k="${key}"]`); if (el) el.focus({ preventScroll: true }); }
@@ -285,11 +372,13 @@
     const busy = mode === 'wait';
     return `<div class="home">${poster()}<section class="panel">
       <h1>Mahjong Chicken Hand</h1>
-      <p>Satu meja untuk Anda dan teman, 1 sampai 4 orang. Kursi kosong diisi bot.</p>
+      <p>Main bersama teman, 1 sampai 4 orang. Kursi kosong diisi bot.</p>
       <label for="name">Nama Anda<input id="name" maxlength="14" autocomplete="nickname" value="${esc(myName)}" ${busy ? 'disabled' : ''}></label>
+      ${busy ? '' : `<div class="join"><label for="code">Kode room<input id="code" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="5 digit" value="${esc(typed)}"></label>
+        <button class="btn main" data-do="join" data-k="join">Masuk room</button></div>`}
       <div class="row">${busy ? '<button class="btn ghost" data-do="cancel" data-k="cancel">Batal</button>'
-        : `<button class="btn main" data-do="enter" data-k="enter">Masuk meja</button>
-           <button class="btn" data-do="solo" data-k="solo">Main sendiri</button>
+        : `<button class="btn" data-do="create" data-k="create">Buat room baru</button>
+           <button class="btn ghost" data-do="solo" data-k="solo">Main sendiri</button>
            <button class="btn ghost" data-do="stats" data-k="stats">Leaderboard</button>
            <button class="btn ghost" data-do="rules" data-k="rules">Cara main</button>`}</div>
       <p role="status">${esc(status)}</p></section></div>`;
@@ -297,14 +386,14 @@
   function lobbyHTML() {
     const host = mode === 'host', n = P.seats.filter(s => s.human).length;
     const pick = (id, label, value, list) => `<label for="${id}">${label}<select id="${id}" data-k="${id}" ${host ? '' : 'disabled'}>${list.map(([v, t]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
-    return `<div class="home">${poster()}<section class="panel">
-      <h1>Ruang tunggu</h1>
-      <p>${host ? 'Kirim tautan ini ke teman. Biarkan halaman ini tetap terbuka, karena permainan berjalan di browser Anda.' : 'Anda sudah masuk. Pembuat meja akan memulai permainan.'}</p>
-      <ul class="seats">${P.seats.map((s, i) => `<li class="${s.human ? '' : 'bot'}"><span class="wind cjk">${WIND_CJK[i]}</span><b>${esc(s.name)}${i === P.me ? ' (Anda)' : ''}</b>${
+    return `<div class="home lobby">${poster()}<section class="panel">
+      <h1>Room <span class="code">${esc(P.code)}</span></h1>
+      <p>${host ? 'Anda room master. Bagikan kode ini ke teman, dan biarkan halaman ini tetap terbuka karena permainan berjalan di browser Anda.' : 'Anda sudah masuk. Room master akan memulai permainan.'}</p>
+      <ul class="seats">${P.seats.map((s, i) => `<li class="${s.human ? '' : 'bot'}"><span class="wind cjk">${WIND_CJK[i]}</span><b>${esc(s.name)}${i === P.me ? ' (Anda)' : ''}${i ? '' : '<small>Room master</small>'}</b>${
         host && i && s.human ? `<button class="btn ghost" data-do="kick" data-i="${i}">Keluarkan</button>` : ''}</li>`).join('')}</ul>
       <div class="row">${pick('rounds', 'Panjang permainan', P.opts.rounds, [[1, '1 ronde'], [2, '2 ronde'], [4, '4 ronde']])}
         ${pick('limit', 'Batas waktu giliran', P.opts.limit, [[15, '15 detik'], [30, '30 detik'], [60, '60 detik'], [0, 'Tanpa batas']])}</div>
-      <div class="row">${host ? `<button class="btn main" data-do="start" data-k="start">Mulai: ${n} orang, ${4 - n} bot</button><button class="btn" data-do="copy" data-k="copy">Salin tautan</button>` : ''}
+      <div class="row">${host ? `<button class="btn main" data-do="start" data-k="start">Mulai: ${n} orang, ${4 - n} bot</button><button class="btn" data-do="copy" data-k="copy">Salin undangan</button>` : ''}
         <button class="btn ghost" data-do="stats" data-k="stats">Leaderboard</button>
         <button class="btn ghost" data-do="leave" data-k="leave">Keluar</button></div></section></div>`;
   }
@@ -319,11 +408,11 @@
     const note = !s.human ? '' : s.on ? '' : ', digantikan bot';
     return `<div class="seat s${rel} ${now ? 'now' : ''}"><div class="who"><span class="wind cjk ${w ? '' : 'dealer'}" title="${WINDS[w]}${w ? '' : ', bandar'}">${WIND_CJK[w]}</span>
       <span><b>${esc(s.name)}</b><small>${v.scores[i]} poin${note}</small></span></div>
-      ${rel ? `<div class="backs" aria-label="${v.counts[i]} ubin di tangan">${TILE.svg(-1).repeat(v.counts[i])}</div>` : ''}
+      ${rel ? `<div class="backs" aria-label="${v.counts[i]} ubin di tangan">${TILE.svg(-1).repeat(v.counts[i])}</div>` : manual && v.phase !== 'end' ? '<button class="btn ghost" data-do="sort" data-k="sort">Urutkan</button>' : ''}
       <div class="melds">${v.melds[i].map(meldHTML).join('')}</div></div>`;
   }
   function waitsHTML(v) {
-    let h = v.hand;
+    let h = shown();
     if (h.length % 3 === 2) { if (sel < 0) return ''; h = h.filter((_, i) => i !== sel); }
     const w = MJ.waits(h);
     if (!w.length) return '';
@@ -339,7 +428,7 @@
     }).join('');
     const mine = v.phase === 'discard' && v.turn === v.seat;
     let say = '', sub = '';
-    if (mine) { say = 'Giliran Anda'; sub = sel < 0 ? 'Pilih ubin yang mau dibuang' : TILE.name(v.hand[sel]) + ': ketuk lagi untuk membuang'; }
+    if (mine) { say = 'Giliran Anda'; sub = sel < 0 ? 'Pilih ubin untuk dibuang' : TILE.name(shown()[sel]) + ': ketuk lagi untuk membuang'; }
     else if (v.phase === 'claim' && v.opts.length) { say = v.last.rob ? 'Rebut kong ini?' : `Ambil ${TILE.name(v.last.t)}?`; sub = 'Dari ' + esc(P.seats[v.last.from].name); }
     else if (v.phase === 'claim') say = 'Menunggu pemain lain';
     else if (v.phase === 'discard') say = `Giliran ${esc(P.seats[v.turn].name)}`;
@@ -347,8 +436,8 @@
   }
   function tableHTML() {
     const v = P.v, me = v.seat, mine = v.phase === 'discard' && v.turn === me;
-    const fresh = v.drawn !== null ? v.hand.length - 1 : -1;
-    return `<div class="table"><header class="bar"><p>Ronde ${WINDS[v.round]}, tangan ${v.handNo}</p>
+    const fresh = v.drawn !== null && !freshMoved ? v.hand.length - 1 : -1;
+    return `<div class="table"><header class="bar"><p><span class="wide">Ronde </span>${WINDS[v.round]}, tangan ${v.handNo}${P.solo ? '' : `<small>Room ${esc(P.code)}</small>`}</p>
         <button class="btn ghost" data-do="stats" data-k="stats">Skor</button>
         <button class="btn ghost" data-do="rules" data-k="rules">Aturan</button>
         <button class="btn ghost" data-do="sound" data-k="sound" aria-pressed="${sound}">Suara</button>
@@ -361,7 +450,7 @@
       <section class="me">${seatHTML(me, 0)}
         <div class="waits">${v.phase === 'end' ? '' : waitsHTML(v)}</div>
         <div class="acts">${v.phase === 'end' ? '<div class="say">Tangan selesai</div><button class="btn main" data-do="show" data-k="show">Lihat hasil</button>' : actsHTML(v)}</div>
-        <div class="hand">${v.hand.map((t, i) => `<button data-do="tile" data-i="${i}" data-k="h${i}" class="${i === sel ? 'sel' : ''} ${i === fresh ? 'new' : ''}" ${mine ? '' : 'disabled'}>${TILE.svg(t)}</button>`).join('')}</div>
+        <div class="hand ${mine ? 'mine' : ''}">${shown().map((t, i) => `<button data-do="tile" data-i="${i}" data-k="h${i}" class="${i === sel ? 'sel' : ''} ${i === fresh ? 'new' : ''}">${TILE.svg(t)}</button>`).join('')}</div>
       </section></div>${v.phase === 'end' && !hideResult ? resultHTML(v) : ''}`;
   }
   function resultHTML(v) {
@@ -388,7 +477,7 @@
       top.map((p, i) => `<tr><td>${i + 1}. ${esc(p.name)}</td><td>${p.points > 0 ? '+' : ''}${p.points}</td><td>${p.wins} dari ${p.hands}</td><td>${p.best === null ? '-' : p.best}</td></tr>`).join('')}</tbody></table>
       <h3>Riwayat menang</h3>${wins.length ? `<ol class="hist">${wins.map(r => `<li><div><b>${who(r, r.win)}</b> +${r.pay[r.win]} poin, ${r.faan} faan</div>
         <small>${esc(r.note)}. ${r.from < 0 ? 'Ambil sendiri' : 'Dari ' + who(r, r.from)}, ${when(r.at)}</small></li>`).join('')}</ol>` : '<p>Belum ada yang menang.</p>'}`
-      : '<p>Belum ada catatan. Hasil setiap tangan di meja bersama muncul di sini.</p>') + '<p><small>Main sendiri tidak dicatat. Pakai nama yang sama setiap bermain agar poin Anda terkumpul.</small></p>';
+      : '<p>Belum ada catatan. Hasil setiap tangan di room muncul di sini.</p>') + '<p><small>Main sendiri tidak dicatat. Pakai nama yang sama setiap bermain agar poin Anda terkumpul.</small></p>';
   }
   function tick() {
     const el = document.getElementById('time');
@@ -401,7 +490,7 @@
     const m = { t: 'act', a, step: P.v.step };
     if (mode === 'host') hostDo(0, m); else send(link, m);
   }
-  function drop() { if (sel >= 0) play({ a: 'discard', t: P.v.hand[sel] }); }
+  function drop() { if (sel >= 0) { dropped = sel; play({ a: 'discard', t: shown()[sel] }); } }
   function readName() {
     const el = document.getElementById('name');
     myName = el.value.trim().slice(0, 14);
@@ -410,8 +499,14 @@
     return true;
   }
   const DO = {
-    enter() { if (readName()) enter(); },
-    solo() { if (!readName()) return; closePeer(); newRoom(true); mode = 'host'; G.s = MJ.newMatch(1); sync(); },
+    create() { if (readName()) { G = null; openRoom(); } },
+    join() {
+      if (!readName()) return;
+      if (!isCode(typed)) { status = 'Kode room terdiri dari 5 angka.'; render(); return document.getElementById('code').focus(); }
+      code = typed; seated = false;
+      join();
+    },
+    solo() { if (!readName()) return; closePeer(); code = ''; newRoom(true); mode = 'host'; G.s = MJ.newMatch(1); sync(); },
     cancel() { closePeer(); home(); },
     rules() { document.getElementById('rules').showModal(); },
     leave() {
@@ -428,37 +523,48 @@
     kick(i) {
       const c = conns.get(i);
       conns.delete(i); G.seats[i] = botSeat(i);
-      send(c, { t: 'bye', msg: 'Anda dikeluarkan dari meja.' });
+      send(c, { t: 'bye', msg: 'Anda dikeluarkan dari room.' });
       if (c) setTimeout(() => c.close(), 500);
       sync();
     },
     copy() {
-      const url = location.href.split('#')[0];
-      navigator.clipboard.writeText(url).then(() => toast('Tautan disalin'), () => toast(url));
+      const url = `${location.href.split('#')[0]}#${code}`;
+      navigator.clipboard.writeText(`Ayo main mahjong! Kode room: ${code}\n${url}`).then(() => toast('Kode dan tautan disalin'), () => toast(url));
     },
     sound() { sound = !sound; store.set('localStorage', 'sound', sound); render(); beep(740); },
-    tile(i) { if (sel === i) drop(); else { sel = i; render(); } },
+    sort() { manual = null; sel = -1; render(); },
+    tile(i) { if (P.v.phase !== 'discard' || P.v.turn !== P.v.seat) return; if (sel === i) drop(); else { sel = i; render(); } },
     drop,
-    hint() { sel = P.v.hand.lastIndexOf(MJ.bestDiscard(P.v).t); render(); },
+    hint() { sel = shown().lastIndexOf(MJ.bestDiscard(P.v).t); render(); },
     opt(i) { play(P.v.opts[i]); },
     hide() { hideResult = true; render(); },
     show() { hideResult = false; render(); }
   };
   document.addEventListener('click', e => {
+    if (skipClick) { skipClick = false; return; }
     const b = e.target.closest('[data-do]');
     if (b && !b.disabled) DO[b.dataset.do](+b.dataset.i);
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'name') DO.enter(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'code') DO.join(); });
+  document.addEventListener('input', e => {
+    if (e.target.id === 'code') typed = e.target.value = e.target.value.replace(/\D/g, '').slice(0, 5);
+    if (e.target.id === 'name') myName = e.target.value;
+  });
+  // Tautan undangan membawa kode setelah tanda #.
+  const fromLink = () => { const c = location.hash.slice(1); if (isCode(c)) typed = c; };
+  window.addEventListener('hashchange', () => { fromLink(); if (mode === 'home') render(); });
+  fromLink();
   document.addEventListener('change', e => {
     if (mode === 'host' && G && !G.s && (e.target.id === 'rounds' || e.target.id === 'limit')) { G.opts[e.target.id] = +e.target.value; sync(); }
   });
 
   /* ---------- Lanjutkan setelah halaman dimuat ulang ---------- */
   const saved = store.get('sessionStorage', 'room');
-  if (saved && saved.seats) {
+  const wasIn = store.get('sessionStorage', 'guest');
+  if (saved && saved.seats && (saved.solo || isCode(saved.code))) {
     G = saved;
     G.seats.forEach((s, i) => { if (i && s.human) { if (G.s) s.on = false; else G.seats[i] = botSeat(i); } });
-    if (G.solo) { mode = 'host'; sync(); } else enter();
-  } else if (store.get('sessionStorage', 'guest') && myName) enter();
+    if (G.solo) { mode = 'host'; sync(); } else openRoom();
+  } else if (isCode(wasIn) && myName) { code = wasIn; seated = true; join(); }
   else render();
 }

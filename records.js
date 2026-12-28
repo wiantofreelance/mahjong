@@ -1,5 +1,5 @@
 /* Riwayat tangan dan leaderboard. Setiap pemain menyimpan salinannya sendiri di browser,
-   dan salinan itu digabung setiap kali bertemu di meja, jadi pembuat meja boleh berganti. */
+   dan salinan itu digabung setiap kali bertemu di room, jadi room master boleh berganti. */
 (function (root) {
   'use strict';
   const KEY = 'mj-history', MAX = 3000;

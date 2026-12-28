@@ -1,7 +1,7 @@
 :root{color-scheme:dark;--felt:#0f3d36;--deep:#0a2c27;--line:#2b6459;--ivory:#fbf6e6;--soft:#b9d0c7;--red:#d8402b;--gold:#f6c445}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body,#app{height:100%}
+html,body,#app{height:100%}@supports(height:100dvh){html,body,#app{height:100dvh}}
 body{margin:0;background:var(--felt);color:var(--ivory);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
 #defs{position:absolute;width:0;height:0;overflow:hidden}
 h1,h2,h3{font-family:"Baloo 2","Nunito Sans",sans-serif;line-height:1.1;margin:0}
@@ -38,6 +38,12 @@ input,select{min-height:48px;padding:8px 14px;border-radius:10px;border:1px soli
 .wind{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--ivory);color:#1d2b3a;font-size:18px;line-height:1}
 .wind.dealer{background:var(--red);color:#fff}
 
+.seats small{display:block;font-weight:400;font-size:14px;color:var(--soft)}
+.join{display:flex;gap:10px;align-items:end}.join label{flex:1}.join .btn{min-height:48px}
+#code{font:800 22px/1.2 "Baloo 2",sans-serif;letter-spacing:.12em}#code::placeholder{font:400 16px "Nunito Sans",sans-serif;letter-spacing:0;color:var(--soft)}
+.code{color:var(--gold);letter-spacing:.08em;user-select:all}
+.bar small{display:block;font-size:13px;font-weight:400;color:var(--soft)}
+
 /* Meja */
 .table{height:100%;min-height:600px;display:grid;grid-template-rows:auto 1fr auto;max-width:1320px;margin:auto}
 .bar{display:flex;align-items:center;gap:8px;padding:8px 16px}
@@ -73,12 +79,12 @@ input,select{min-height:48px;padding:8px 14px;border-radius:10px;border:1px soli
 .waits span{display:flex;align-items:center;gap:4px;color:var(--ivory)}
 .waits .t{--w:24px}
 .hand{display:flex;justify-content:center;gap:3px;padding-top:12px}
-.hand button{flex:0 1 66px;padding:0;border:0;background:none;border-radius:8px;transition:transform .12s}
+.hand button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;flex:0 1 66px;padding:0;border:0;background:none;border-radius:8px;transition:transform .12s}
 .hand button .t{width:100%}
 .hand button.new{margin-left:14px}
-.hand button:not(:disabled):hover{transform:translateY(-4px)}
+.hand.mine button:hover{transform:translateY(-4px)}
 .hand button.sel{transform:translateY(-12px)}
-.hand button:disabled{cursor:default}
+.hand button.drag,.hand.mine button.drag{transition:none;position:relative;z-index:5;cursor:grabbing;filter:drop-shadow(0 8px 8px #0008)}
 
 /* Hasil */
 .over{position:fixed;inset:0;background:#061d1acc;display:grid;place-items:center;padding:16px;z-index:10;overflow:auto}
@@ -100,13 +106,14 @@ dialog h3{margin-top:12px}.num th{font-size:14px;text-align:right;padding:5px 0 
 dialog ul{padding-left:20px}
 
 @media(max-width:760px){
-  .home{grid-template-columns:1fr;grid-template-rows:38vh auto}
-  .poster .chicken{width:auto;height:30vh}.poster .fan .t{width:15%}
-  .panel{justify-content:flex-start}
+  .home{grid-template-columns:1fr;grid-template-rows:26vh auto}.home.lobby{grid-template-rows:15vh auto}
+  .poster .chicken{width:auto;height:23vh}.lobby .poster .chicken{height:13vh}.poster .fan .t{width:13%}.poster .fan{bottom:-8%}
+  .panel{justify-content:flex-start;gap:12px;padding-block:18px max(18px,env(safe-area-inset-bottom))}.panel h1{font-size:30px}
+  .panel .row>.btn{flex:1 1 auto}.row>label{flex-basis:130px}.seats{gap:6px}.seats li{min-height:50px;padding:4px 12px}.wide{display:none}
   .table{min-height:0;height:auto;min-height:100%}
-  .bar{padding:6px 8px;gap:6px}.bar p{font-size:14px;line-height:1.25}.bar .btn{padding:6px 10px;font-size:14px}
+  .bar{padding:6px 8px;gap:6px}.bar p{font-size:14px;line-height:1.25}.bar .btn{padding:6px 7px;font-size:14px}
   .play{padding:0 8px;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr;grid-template-areas:"left top right" "mid mid mid"}
-  .play .who b{font-size:14px}.me{gap:4px}.acts{min-height:46px}.waits{min-height:32px}
+  .play .who b{font-size:14px}.me{gap:4px}.acts{min-height:46px;gap:6px}.acts .say{flex-basis:110px;line-height:1.25}.acts .say small{font-size:13px}.acts .btn{padding:6px 14px}.waits{min-height:32px;gap:2px 8px}.me .seat .who{flex:0 1 auto}.me .meld{--w:22px}
   .seat{padding:6px;align-self:stretch!important;width:auto!important;justify-self:stretch!important}
   .seat .who{flex-basis:100%;gap:6px}
   .play .wind{width:24px;height:24px;font-size:14px}
@@ -118,5 +125,23 @@ dialog ul{padding-left:20px}
   .hand{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px 3px;padding-top:8px}
   .hand button.new{margin-left:0;box-shadow:0 0 0 2px var(--gold)}
   .hand button.sel{transform:translateY(-8px)}
+}
+/* HP dalam posisi mendatar */
+@media(max-height:500px) and (min-width:560px){
+  .home,.home.lobby{grid-template-columns:.6fr 1fr;grid-template-rows:auto}
+  .poster .chicken{width:auto;height:62vh}.lobby .poster .chicken{height:62vh}
+  .panel{padding:14px 20px;gap:10px;justify-content:flex-start}.panel h1{font-size:28px}
+  .table{min-height:0;height:100%;grid-template-rows:auto minmax(0,1fr) auto}
+  .bar{padding:2px 10px}.bar p{line-height:1.15;font-size:14px}.bar small{display:inline;margin-left:8px}.bar .btn{min-height:36px;padding:3px 12px;font-size:14px}
+  .play{padding:0 10px;gap:4px 6px;grid-template-columns:130px minmax(0,1fr) 130px;grid-template-rows:minmax(0,1fr);grid-template-areas:"left mid right"}
+  .play .seat{padding:4px 8px}.play .who b{font-size:14px}.play .wind{width:24px;height:24px;font-size:14px}.play .backs{display:none}.play .meld{--w:16px}.play .seat .who{flex-basis:100%}
+  .s2{grid-area:left;align-self:start;justify-self:stretch;width:auto}.s3{align-self:end;justify-self:stretch}.s1{align-self:center;justify-self:stretch}
+  .mid{--w:18px;padding:4px 8px;gap:3px;grid-template-columns:1fr 60px 1fr;min-height:0}.pool{max-width:calc(var(--w)*12 + 24px)}
+  .info{font-size:13px;line-height:1}.info strong{font-size:22px}
+  .me{padding:4px 10px 6px;gap:2px 12px;grid-template-columns:auto 1fr auto;align-items:center}
+  .me .hand{grid-column:1/-1;display:flex;gap:3px;padding-top:8px}.me .hand button{flex:0 1 48px}.hand button.new{margin-left:12px;box-shadow:none}
+  .me .seat{flex-wrap:nowrap}.me .seat .who{flex:0 1 auto}.me .meld{--w:22px}
+  .acts{min-height:44px;flex-wrap:nowrap;justify-content:flex-end}.acts .say{flex:0 1 auto;font-size:14px;line-height:1.2}.acts .say small{font-size:13px}.acts .btn{padding:4px 12px}
+  .waits{flex-wrap:nowrap;overflow-x:auto;min-height:0;font-size:13px;white-space:nowrap}.waits .t{--w:20px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

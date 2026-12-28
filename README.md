@@ -1,14 +1,15 @@
 # Mahjong Chicken Hand
 
-Mahjong Hong Kong tanpa minimum faan untuk 1 sampai 4 orang. Kursi kosong diisi bot. Hanya ada satu meja.
+Mahjong Hong Kong tanpa minimum faan untuk 1 sampai 4 orang. Kursi kosong diisi bot.
 
 ## Cara main bersama
 
-1. Semua orang membuka tautan yang sama, mengisi nama, lalu menekan **Masuk meja**.
-2. Orang pertama yang masuk menjadi pembuat meja dan menekan **Mulai**. Halamannya harus tetap terbuka selama bermain.
-3. Kalau seseorang terputus, bot menggantikannya sampai ia masuk lagi dengan nama yang sama.
+1. Room master mengisi nama, menekan **Buat room baru**, lalu membagikan kode 5 digit yang muncul.
+2. Teman mengisi nama dan kode itu, lalu menekan **Masuk room**. Tautan dari **Salin undangan** sudah berisi kodenya.
+3. Room master menekan **Mulai**. Halamannya harus tetap terbuka selama bermain.
+4. Kalau seseorang terputus, bot menggantikannya sampai ia masuk lagi dengan nama yang sama.
 
-Riwayat dan leaderboard disimpan di browser setiap pemain dan digabung otomatis saat bertemu di meja. Pakai nama yang sama setiap bermain. Main sendiri tidak dicatat.
+Riwayat dan leaderboard disimpan di browser setiap pemain dan digabung otomatis saat bertemu di room. Pakai nama yang sama setiap bermain. Main sendiri tidak dicatat.
 
 ## Memasang di GitHub Pages
 
@@ -20,9 +21,9 @@ Riwayat dan leaderboard disimpan di browser setiap pemain dan digabung otomatis 
 ## Isi
 
 - `engine.js`: aturan, faan, dan bot
-- `app.js`: tampilan, meja, dan koneksi (nama meja ada di `TABLE`)
+- `app.js`: tampilan, room, dan koneksi
 - `records.js`: riwayat kemenangan dan leaderboard
 - `tiles.js`: gambar ubin
 - `test.js`: tes aturan, jalankan dengan `node test.js`
 
-Pemain terhubung langsung antarbrowser lewat [PeerJS](https://peerjs.com). Server umum PeerJS hanya dipakai untuk saling menemukan dan, bila perlu, meneruskan sambungan. Siapa pun yang tahu tautannya bisa masuk selama ada kursi kosong; pembuat meja bisa mengeluarkan orang di ruang tunggu.
+Pemain terhubung langsung antarbrowser lewat [PeerJS](https://peerjs.com). Server umum PeerJS hanya dipakai untuk saling menemukan dan, bila perlu, meneruskan sambungan. Siapa pun yang tahu kodenya bisa masuk selama ada kursi kosong; room master bisa mengeluarkan orang di ruang tunggu.
