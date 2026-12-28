@@ -30,7 +30,7 @@
   let P = null;           // paket terakhir yang ditampilkan
   let deadline = 0, sel = -1, hideResult = false;
   let relay = null;       // jalur cadangan, hanya di room master
-  let route = store.get('sessionStorage', 'route') || 0;
+  let tries = [];         // sambungan cadangan yang sedang dicoba pemain
   let peer = null, link = null, heard = 0, session = 0;
   let code = '';          // kode room yang sedang dipakai
   let typed = '';         // isi kolom kode di halaman depan
@@ -178,46 +178,63 @@
     session++;
     if (peer) peer.destroy();
     if (relay) relay.end();
-    if (link && link.end) link.end();
+    tries.forEach(c => c.end());
+    tries = [];
     peer = link = relay = null;
     conns.clear();
   }
   function wait(msg) { status = msg; if (mode === 'wait' || mode === 'home') { mode = 'wait'; render(); } else toast(msg); }
 
-  function noPeer() {
-    if (typeof Peer !== 'undefined') return false;
+  function noNetwork() {
+    if (typeof Peer !== 'undefined' || RELAY.available()) return false;
     mode = 'home'; status = 'Bagian koneksi gagal dimuat. Periksa internet, lalu muat ulang halaman.';
     render();
     return true;
   }
   // Room master: buka room baru, atau buka lagi room yang tersimpan di G setelah muat ulang.
+  // Room terbuka di server PeerJS dan di server cadangan. Salah satu saja sudah cukup.
   function openRoom() {
-    if (noPeer()) return;
+    if (noNetwork()) return;
     closePeer();
     code = G ? G.code : String(10000 + crypto.getRandomValues(new Uint32Array(1))[0] % 90000);
-    const my = session;
+    const my = session, alive = () => my === session;
+    let peerBad = false, relayUp = false;
     wait(G ? `Membuka kembali room ${code}…` : 'Membuat room…');
-    peer = new Peer(PREFIX + code);
-    peer.on('open', () => {
-      if (my !== session) return;
+    const ready = () => {
+      if (!alive() || mode === 'host') return;
       mode = 'host'; status = '';
       if (!G) newRoom(false);
-      if (!relay && RELAY.available()) relay = RELAY.host(PREFIX + code, c => { if (my === session) onConnection(c); }, () => { if (my === session) sync(); });
       sync();
+    };
+    const viaRelay = () => { if (peerBad && relayUp) ready(); };
+    if (RELAY.available()) relay = RELAY.host(PREFIX + code, {
+      accept: () => alive() && mode === 'host',
+      onConn: onConnection,
+      onBack: () => { if (alive() && mode === 'host') sync(); },
+      onReady: () => { relayUp = true; viaRelay(); }
     });
-    peer.on('connection', c => { if (my === session) onConnection(c); });
-    peer.on('disconnected', () => setTimeout(() => {
-      if (my === session && mode === 'host' && peer && peer.disconnected && !peer.destroyed) peer.reconnect();
-    }, 3000));
-    peer.on('error', e => {
-      if (my !== session) return;
-      if (e.type === 'unavailable-id' && mode !== 'host') {
-        // Room baru: kode sudah dipakai orang lain, ambil kode lain.
-        // Muat ulang: server kadang masih mengingat sambungan lama kita, tunggu sebentar.
-        setTimeout(() => my === session && openRoom(), G ? 2500 : 300);
-      } else if (mode !== 'host') again('Server room belum bisa dihubungi, mencoba lagi…', openRoom);
-      else console.warn('Koneksi', e.type);
-    });
+    setTimeout(() => { peerBad = true; viaRelay(); }, 6000);
+    const openPeer = () => {
+      if (typeof Peer === 'undefined') { peerBad = true; return viaRelay(); }
+      const p = peer = new Peer(PREFIX + code);
+      let opened = false, failed = false;
+      p.on('open', () => { opened = true; ready(); });
+      p.on('connection', c => { if (alive()) onConnection(c); });
+      p.on('disconnected', () => setTimeout(() => {
+        if (alive() && opened && p.disconnected && !p.destroyed) p.reconnect();
+      }, 3000));
+      p.on('error', e => {
+        if (!alive() || opened || failed) return;
+        failed = true;
+        // Kode sudah dipakai room lain: ambil kode baru. Setelah muat ulang, itu sisa sambungan kita sendiri.
+        if (e.type === 'unavailable-id' && !G) return void setTimeout(() => alive() && openRoom(), 300);
+        peerBad = true;
+        viaRelay();
+        if (mode !== 'host' && e.type !== 'unavailable-id') wait('Server utama tidak bisa dihubungi, memakai jalur cadangan…');
+        setTimeout(() => { if (alive()) { p.destroy(); openPeer(); } }, mode === 'host' && e.type !== 'unavailable-id' ? 15000 : 3000);
+      });
+    };
+    openPeer();
   }
   function again(msg, fn) {
     closePeer();
@@ -226,65 +243,69 @@
     setTimeout(() => my === session && fn(), 3000);
   }
   function reconnect(msg) { again(msg, join); }
-  // Jalur 0 langsung antarbrowser; berikutnya server cadangan. Kalau satu jalur macet, coba yang lain.
-  function nextRoute() {
-    route = RELAY.available() ? (route + 1) % (RELAY.routes + 1) : 0;
-    closePeer();
-    if (mode === 'guest') toast('Sambungan terputus, mencoba jalur lain…');
-    if (route) join();
-    else reconnect('Belum tersambung ke room master, mencoba lagi…');
-  }
+  // Coba langsung antarbrowser dulu. Kalau gagal atau lambat, server cadangan ikut dicoba bersamaan
+  // dan yang tersambung lebih dulu yang dipakai.
   function join() {
-    if (noPeer()) return;
+    if (noNetwork()) return;
     closePeer();
-    const my = session;
-    if (mode !== 'guest') wait(route ? `Masuk ke room ${code} lewat jalur cadangan…` : `Masuk ke room ${code}…`);
-    let ok = false;
-    const slow = setTimeout(() => { if (my === session && !ok) nextRoute(); }, route ? 14000 : 8000);
-    const attach = () => {
-      link.on('open', () => {
-        if (my !== session) return;
+    const my = session, alive = () => my === session;
+    let won = false, missing = false, started = false;
+    if (mode !== 'guest') wait(`Masuk ke room ${code}…`);
+
+    const take = c => {
+      if (!alive() || won) return c.end ? c.end() : c.close();
+      won = true;
+      link = c;
+      tries.forEach(x => { if (x !== c) x.end(); });
+      if (c.relay && peer) { peer.destroy(); peer = null; }
+      heard = Date.now();
+      c.on('data', m => {
+        if (!alive() || !m) return;
         heard = Date.now();
-        send(link, { t: 'join', name: myName, token });
-        sendHist(link);
-      });
-      link.on('data', m => {
-        if (my !== session || !m) return;
-        ok = true;
-        clearTimeout(slow);
-        heard = Date.now();
-        if (m.t === 'ping') send(link, { t: 'pong' });
+        if (m.t === 'ping') send(c, { t: 'pong' });
         else if (m.t === 'hist') { if (REC.merge(m.list) && document.getElementById('stats').open) fillStats(); }
         else if (m.t === 'bye') { closePeer(); home(m.msg); }
         else if (m.t === 'sync') {
           mode = 'guest'; status = ''; seated = true;
           store.set('sessionStorage', 'guest', code);
-          store.set('sessionStorage', 'route', route);
           receive(m);
         }
       });
-      link.on('close', () => {
-        clearTimeout(slow);
-        if (my !== session) return;
-        if (ok) reconnect('Sambungan terputus, mencoba lagi…'); else nextRoute();
-      });
+      c.on('close', () => { if (alive()) reconnect('Sambungan terputus, mencoba lagi…'); });
+      send(c, { t: 'join', name: myName, token });
+      sendHist(c);
     };
-    if (route) {
-      link = RELAY.guest(PREFIX + code, route - 1, () => { if (my === session) send(link, { t: 'hi' }); });
-      return attach();
-    }
-    peer = new Peer();
-    peer.on('open', () => {
-      if (my !== session) return;
-      link = peer.connect(PREFIX + code, { reliable: true });
-      attach();
+    const startRelays = () => {
+      if (!alive() || won || started || !RELAY.available()) return;
+      started = true;
+      if (mode !== 'guest') wait(`Masuk ke room ${code} lewat jalur cadangan…`);
+      for (let i = 0; i < RELAY.routes; i++) {
+        const c = RELAY.guest(PREFIX + code, i, () => { if (alive() && link === c) send(c, { t: 'hi' }); });
+        c.on('open', () => take(c));
+        tries.push(c);
+      }
+    };
+    const giveUp = () => {
+      if (!alive() || won) return;
+      if (missing && !seated) { closePeer(); return home(`Room ${code} tidak ditemukan. Periksa lagi kodenya.`); }
+      reconnect(seated ? 'Menunggu room master kembali…' : 'Belum tersambung ke room master, mencoba lagi…');
+    };
+    setTimeout(startRelays, 3500);
+    setTimeout(giveUp, 20000);
+    if (typeof Peer === 'undefined') return startRelays();
+    const p = peer = new Peer();
+    p.on('open', () => {
+      if (!alive() || won) return;
+      const c = p.connect(PREFIX + code, { reliable: true });
+      c.on('open', () => take(c));
+      c.on('close', startRelays);
+      c.on('error', startRelays);
     });
-    peer.on('error', e => {
-      if (my !== session || ok) return;
-      clearTimeout(slow);
-      if (e.type !== 'peer-unavailable') nextRoute();
-      else if (seated) reconnect('Menunggu room master kembali…');
-      else { closePeer(); home(`Room ${code} tidak ditemukan. Periksa lagi kodenya.`); }
+    p.on('error', e => {
+      if (!alive() || won) return;
+      // Room master mungkin hanya terbuka di server cadangan, jadi periksa di sana sebelum menyerah.
+      if (e.type === 'peer-unavailable') { missing = true; setTimeout(giveUp, 8000); }
+      startRelays();
     });
   }
   function home(msg = '') {
@@ -298,7 +319,7 @@
     if (mode === 'guest') send(link, { t: 'leave' });
     for (const c of conns.values()) send(c, { t: 'bye', msg: 'Room master menutup room.' });
     const p = peer, r = relay, l = link;
-    peer = relay = link = null; conns.clear(); session++;
+    peer = relay = link = null; tries = []; conns.clear(); session++;
     setTimeout(() => { if (p) p.destroy(); if (r) r.end(); if (l && l.end) l.end(); }, 800); // beri waktu agar pesan terakhir terkirim
     home();
   }
@@ -543,7 +564,7 @@
     join() {
       if (!readName()) return;
       if (!isCode(typed)) { status = 'Kode room terdiri dari 5 angka.'; render(); return document.getElementById('code').focus(); }
-      code = typed; seated = false; route = 0;
+      code = typed; seated = false;
       join();
     },
     solo() { if (!readName()) return; closePeer(); code = ''; newRoom(true); mode = 'host'; G.s = MJ.newMatch(1); sync(); },

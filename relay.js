@@ -51,12 +51,12 @@
   const parse = buf => { try { const p = JSON.parse(buf.toString()); return p && typeof p === 'object' ? p : null; } catch { return null; } };
 
   // Room master mendengarkan di semua server, jadi pemain boleh memakai yang mana saja.
-  function host(base, onConn, onBack) {
+  function host(base, { accept, onConn, onBack, onReady }) {
     const clients = BROKERS.map((_, i) => {
       const c = client(i), conns = new Map();
       let first = true;
       c.on('connect', () => {
-        c.subscribe(base + '/h');
+        c.subscribe(base + '/h', e => { if (!e) onReady(); });
         if (first) c.publish(base + '/all', '{"x":1}'); // pemain dari sebelum muat ulang harus menyambung lagi
         else onBack();
         first = false;
@@ -68,7 +68,7 @@
         const reply = m => c.publish(`${base}/g/${p.g}`, JSON.stringify(m));
         const old = conns.get(p.g);
         if (p.d) return old && old.open ? old.take(p) : reply({ x: 1 });
-        if (typeof p.k !== 'string') return;
+        if (typeof p.k !== 'string' || !accept()) return;
         if (old) return old.pub && reply({ k: old.pub });
         const conn = new Conn(reply);
         conns.set(p.g, conn);
