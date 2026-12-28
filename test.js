@@ -1,0 +1,60 @@
+// Jalankan: node test.js
+const assert = require('assert');
+const M = require('./engine.js');
+
+// "123m 456p 11z" -> ubin; z: 1-4 angin, 5-7 naga
+const T = str => str.split(' ').flatMap(g => [...g.slice(0, -1)].map(n => +n - 1 + { m: 0, s: 9, p: 18, z: 27 }[g.slice(-1)]));
+const sc = (hand, x = {}) => M.score({ hand: T(hand), melds: [], self: false, seatWind: 1, roundWind: 0, ...x });
+const open = { k: 'chow', t: 9, from: 0, got: 9 };
+
+assert(M.isWin(T('678m 234s 99s 345p 555p')));
+assert(!M.isWin(T('678m 234s 89s 345p 555p')));
+assert.deepStrictEqual(M.waits(T('23m 456m 789m 123p 55p')), T('147m'));
+
+const chicken = sc('678m 99s 345p 555p', { melds: [open] });
+assert.strictEqual(chicken.faan, 0);
+assert.strictEqual(chicken.items[0][0], 'Chicken hand');
+assert.strictEqual(sc('123m 456m 789s 234p 55p').faan, 2);            // semua chow + tertutup
+assert.strictEqual(sc('111m 222m 333m 444m 55m').faan, 11);          // satu jenis murni + semua pung + tertutup
+assert.strictEqual(sc('123m 55m 555z 678p', { melds: [open] }).faan, 1);
+assert.strictEqual(sc('555z 666z 77z 123p', { melds: [open] }).faan, 5);
+assert.strictEqual(sc('222z 123m 678p 55p', { melds: [open] }).faan, 1); // angin kursi
+assert.strictEqual(sc('19m 19s 19p 12345677z').faan, 13);
+
+assert.strictEqual(M.shanten(M.count(T('678m 234s 99s 345p 555p')), 0), -1);
+assert.strictEqual(M.shanten(M.count(T('23m 456m 789m 123p 55p')), 0), 0);
+
+// Permainan bot penuh: setiap langkah harus sah dan 136 ubin tidak boleh hilang atau bertambah.
+const stat = { menang: 0, seri: 0, chicken: 0, faan: 0, chow: 0, pung: 0, kong: 0 };
+let slowest = 0;
+for (let g = 0; g < 60; g++) {
+  const s = M.newMatch(1);
+  for (let guard = 0; ; guard++) {
+    assert(guard < 20000, 'permainan macet');
+    if (s.phase !== 'end') {
+      const p = M.pending(s);
+      assert(p.length, 'tidak ada yang bisa jalan');
+      const seat = p[Math.floor(Math.random() * p.length)];
+      const v = M.view(s, seat);
+      const t0 = performance.now();
+      const a = M.botAction(v);
+      slowest = Math.max(slowest, performance.now() - t0);
+      assert(!M.act(s, (s.turn + 1) % 4, { a: 'discard', t: 99 }));
+      assert(M.act(s, seat, a), 'langkah bot ditolak ' + JSON.stringify(a));
+      if (s.phase === 'end') continue;
+      const all = [...s.wall, ...s.hands.flat(), ...s.discards.flat(), ...s.melds.flat().flatMap(m => m.k === 'chow' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'kong' ? 4 : 3).fill(m.t))];
+      assert(M.count(all).every(n => n === 4), 'jumlah ubin salah');
+      s.hands.forEach((h, i) => assert.strictEqual(h.length + 3 * s.melds[i].length, 13 + (s.phase === 'discard' && s.turn === i ? 1 : 0) + (s.phase === 'claim' && s.last.rob && s.last.from === i ? 1 : 0)));
+      continue;
+    }
+    const r = s.result;
+    assert.strictEqual(r.pay.reduce((a, b) => a + b), 0);
+    if (r.winner === null) stat.seri++;
+    else { stat.menang++; stat.faan += r.faan; if (!r.faan) stat.chicken++; }
+    s.melds.flat().forEach(m => stat[m.k]++);
+    if (s.over) break;
+    M.next(s);
+  }
+}
+stat.faan = +(stat.faan / stat.menang).toFixed(2);
+console.log('Semua tes lulus.', stat, 'langkah bot terlama', Math.round(slowest) + ' ms');

@@ -1,0 +1,119 @@
+:root{color-scheme:dark;--felt:#0f3d36;--deep:#0a2c27;--line:#2b6459;--ivory:#fbf6e6;--soft:#b9d0c7;--red:#d8402b;--gold:#f6c445}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body,#app{height:100%}
+body{margin:0;background:var(--felt);color:var(--ivory);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+#defs{position:absolute;width:0;height:0;overflow:hidden}
+h1,h2,h3{font-family:"Baloo 2","Nunito Sans",sans-serif;line-height:1.1;margin:0}
+.cjk{font-family:"Noto Serif TC","PMingLiU","Songti TC","Microsoft JhengHei",serif;font-weight:700}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn{min-height:44px;padding:8px 18px;border:0;border-radius:10px;background:#1d5a4f;color:var(--ivory);font-weight:800}
+.btn:hover{background:#276e61}
+.btn.main{background:var(--red);color:#fff}.btn.main:hover{background:#bd3422}
+.btn.win{background:var(--gold);color:#2b2005}
+.btn.ghost{background:none;border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--ivory);color:#1d2b3a;font-weight:800;padding:8px 18px;border-radius:10px;z-index:20;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+
+/* Halaman depan dan ruang tunggu */
+.home{min-height:100%;display:grid;grid-template-columns:1fr 1fr}
+.poster{background:var(--red);display:grid;place-items:center;overflow:hidden;position:relative}
+.poster .chicken{width:min(72%,440px);position:relative;z-index:1}
+.poster .fan{position:absolute;bottom:-3%;left:0;right:0;display:flex;justify-content:center}
+.poster .fan .t{width:19%;margin:0 -1%;transform:rotate(calc((var(--i) - 2) * 9deg)) translateY(calc((var(--i) - 2) * (var(--i) - 2) * 7px));transform-origin:50% 160%}
+.panel{padding:clamp(24px,5vw,72px) max(5vw,16px);display:flex;flex-direction:column;justify-content:center;gap:18px;max-width:640px;width:100%}
+.panel h1{font-size:clamp(34px,5vw,52px);font-weight:800}
+.panel p{margin:0;color:var(--soft);max-width:52ch}
+label{display:grid;gap:6px;font-weight:600}
+input,select{min-height:48px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--deep);color:var(--ivory);width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>label{flex:1 1 180px}
+.seats{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.seats li{display:flex;align-items:center;gap:12px;background:var(--deep);border-radius:10px;padding:8px 14px;min-height:56px}
+.seats li.bot{color:var(--soft)}
+.seats b{flex:1;overflow-wrap:anywhere}
+.wind{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--ivory);color:#1d2b3a;font-size:18px;line-height:1}
+.wind.dealer{background:var(--red);color:#fff}
+
+/* Meja */
+.table{height:100%;min-height:600px;display:grid;grid-template-rows:auto 1fr auto;max-width:1320px;margin:auto}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 16px}
+.bar p{margin:0;flex:1;font-weight:800}
+.bar .btn{padding:6px 12px}
+.play{display:grid;gap:8px;padding:0 16px;grid-template-columns:200px minmax(0,1fr) 200px;grid-template-rows:auto 1fr;grid-template-areas:". top ." "left mid right"}
+.seat{background:var(--deep);border-radius:12px;padding:8px 12px;border:2px solid transparent;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;align-content:flex-start}
+.seat.now{border-color:var(--gold)}
+.seat .who{display:flex;align-items:center;gap:8px;flex:1 1 130px}
+.seat .who b{display:block;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat .who small{font-size:13px;color:var(--soft);display:block;line-height:1.3}
+.s1{grid-area:right;align-self:center}.s2{grid-area:top;justify-self:center;width:min(100%,560px)}.s3{grid-area:left;align-self:center}
+.backs{display:flex;--w:12px;gap:1px}.s2 .backs{--w:18px}
+.t{width:var(--w,30px);height:auto;display:block;flex:none}
+.melds{display:flex;flex-wrap:wrap;gap:4px 8px}
+.meld{display:flex;--w:24px}
+.mid{grid-area:mid;background:#14504a;border-radius:16px;display:grid;grid-template-columns:1fr 104px 1fr;grid-template-rows:1fr auto 1fr;gap:6px;padding:10px;grid-template-areas:"a a a" "c i b" "d d d";--w:clamp(22px,2.7vw,34px)}
+.pool{display:flex;flex-wrap:wrap;gap:2px;align-content:flex-start;max-width:calc(var(--w)*8 + 14px)}
+.p0{grid-area:d;justify-self:center}.p2{grid-area:a;justify-self:center;align-self:end}
+.p1{grid-area:b;align-self:center}.p3{grid-area:c;align-self:center;justify-self:end}
+.pool .hot{outline:3px solid var(--gold);border-radius:4px}
+.info{grid-area:i;text-align:center;align-self:center;line-height:1.2;font-size:14px;color:var(--soft)}
+.info strong{display:block;font:800 34px/1 "Baloo 2",sans-serif;color:var(--ivory)}
+.me{padding:8px 16px max(12px,env(safe-area-inset-bottom));display:grid;gap:8px}
+.me .seat{background:none;padding:0;border:0}
+.me .meld{--w:34px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:52px}
+.acts .say{flex:1 1 160px;font-weight:800}
+.acts .say small{display:block;font-weight:400;color:var(--soft);font-size:14px}
+.acts .btn{display:inline-flex;align-items:center;gap:8px}
+.acts .btn .t{--w:20px}
+.waits{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;color:var(--soft);min-height:36px}
+.waits span{display:flex;align-items:center;gap:4px;color:var(--ivory)}
+.waits .t{--w:24px}
+.hand{display:flex;justify-content:center;gap:3px;padding-top:12px}
+.hand button{flex:0 1 66px;padding:0;border:0;background:none;border-radius:8px;transition:transform .12s}
+.hand button .t{width:100%}
+.hand button.new{margin-left:14px}
+.hand button:not(:disabled):hover{transform:translateY(-4px)}
+.hand button.sel{transform:translateY(-12px)}
+.hand button:disabled{cursor:default}
+
+/* Hasil */
+.over{position:fixed;inset:0;background:#061d1acc;display:grid;place-items:center;padding:16px;z-index:10;overflow:auto}
+.card{background:var(--ivory);color:#1d2b3a;border-radius:18px;padding:clamp(18px,3vw,32px);width:min(680px,100%);display:grid;gap:14px}
+.card h2{font-size:clamp(28px,5vw,40px)}
+.card p{margin:0}
+.won{display:flex;flex-wrap:wrap;gap:8px;background:var(--felt);border-radius:12px;padding:12px;--w:clamp(24px,5.4vw,38px)}
+.won>div{display:flex;flex-wrap:wrap;gap:1px}.won .meld{--w:clamp(24px,5.4vw,38px)}
+.card table,dialog table{border-collapse:collapse;width:100%}
+.card td,dialog td{padding:5px 0;border-bottom:1px solid #1d2b3a22}
+.card td:not(:first-child),dialog td:last-child{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;padding-left:12px}
+.card .btn.ghost{color:#1d2b3a;border-color:#1d2b3a55}
+.card .btn.ghost:hover{background:#1d2b3a14}
+dialog{background:var(--ivory);color:#1d2b3a;border:0;border-radius:18px;padding:clamp(18px,4vw,32px);width:min(620px,calc(100% - 24px))}
+dialog::backdrop{background:#061d1acc}
+dialog h3{margin-top:12px}dialog ul{padding-left:20px}
+
+@media(max-width:760px){
+  .home{grid-template-columns:1fr;grid-template-rows:38vh auto}
+  .poster .chicken{width:auto;height:30vh}.poster .fan .t{width:15%}
+  .panel{justify-content:flex-start}
+  .table{min-height:0;height:auto;min-height:100%}
+  .bar{padding:6px 8px;gap:6px}.bar p{font-size:14px;line-height:1.25}.bar .btn{padding:6px 10px;font-size:14px}
+  .play{padding:0 8px;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr;grid-template-areas:"left top right" "mid mid mid"}
+  .play .who b{font-size:14px}.me{gap:4px}.acts{min-height:46px}.waits{min-height:32px}
+  .seat{padding:6px;align-self:stretch!important;width:auto!important;justify-self:stretch!important}
+  .seat .who{flex-basis:100%;gap:6px}
+  .play .wind{width:24px;height:24px;font-size:14px}
+  .play .backs{display:none}
+  .play .meld{--w:16px}.melds{gap:3px 5px}
+  .mid{--w:22px;min-height:196px;grid-template-columns:1fr 62px 1fr;padding:8px 6px;gap:6px}
+  .info{font-size:13px}.info strong{font-size:26px}
+  .me{padding:8px 8px max(10px,env(safe-area-inset-bottom))}
+  .hand{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px 3px;padding-top:8px}
+  .hand button.new{margin-left:0;box-shadow:0 0 0 2px var(--gold)}
+  .hand button.sel{transform:translateY(-8px)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
