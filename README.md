@@ -8,6 +8,8 @@ Mahjong Hong Kong tanpa minimum faan untuk 1 sampai 4 orang. Kursi kosong diisi 
 2. Orang pertama yang masuk menjadi pembuat meja dan menekan **Mulai**. Halamannya harus tetap terbuka selama bermain.
 3. Kalau seseorang terputus, bot menggantikannya sampai ia masuk lagi dengan nama yang sama.
 
+Riwayat dan leaderboard disimpan di browser setiap pemain dan digabung otomatis saat bertemu di meja. Pakai nama yang sama setiap bermain. Main sendiri tidak dicatat.
+
 ## Memasang di GitHub Pages
 
 1. Buat repository baru di GitHub dengan visibilitas Public.
@@ -19,6 +21,7 @@ Mahjong Hong Kong tanpa minimum faan untuk 1 sampai 4 orang. Kursi kosong diisi 
 
 - `engine.js`: aturan, faan, dan bot
 - `app.js`: tampilan, meja, dan koneksi (nama meja ada di `TABLE`)
+- `records.js`: riwayat kemenangan dan leaderboard
 - `tiles.js`: gambar ubin
 - `test.js`: tes aturan, jalankan dengan `node test.js`
 

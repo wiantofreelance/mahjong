@@ -17,6 +17,8 @@
 <main id="app"></main>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<dialog id="stats"><div id="statsBody"></div><form method="dialog"><button class="btn main">Tutup</button></form></dialog>
+
 <dialog id="rules">
   <h2>Cara main</h2>
   <p>Susun <b>4 set dan 1 pasang</b>. Set bisa berupa chow (3 angka berurutan, satu jenis), pung (3 ubin sama), atau kong (4 ubin sama). Tidak ada minimum faan, jadi chicken hand juga menang.</p>
@@ -49,6 +51,7 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="engine.js"></script>
+<script src="records.js"></script>
 <script src="tiles.js"></script>
 <script src="app.js"></script>
 </body>

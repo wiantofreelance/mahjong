@@ -70,8 +70,22 @@
     };
   }
   function send(c, m) { try { if (c && c.open) c.send(m); } catch (e) { console.warn('Gagal mengirim', e); } }
+  const newId = () => Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('');
+  function record() {
+    const s = G.s;
+    if (G.solo || !s || s.phase !== 'end') return;
+    if (!s.id) s.id = newId();
+    const id = `${s.id}-${s.handNo}`;
+    if (s.logged === id) return;
+    s.logged = id;
+    const r = REC.fromHand(id, G.seats, s.result, Date.now());
+    REC.merge([r]);
+    for (const c of conns.values()) send(c, { t: 'hist', list: [r] });
+    if (document.getElementById('stats').open) fillStats();
+  }
   function sync() {
     if (!G) return;
+    record();
     schedule();
     store.set('sessionStorage', 'room', G);
     for (const [seat, c] of conns) send(c, packet(seat));
@@ -117,6 +131,9 @@
         if (old && old !== c) { send(old, { t: 'bye', msg: 'Kursi ini dibuka di tab lain.' }); setTimeout(() => old.close(), 500); }
         conns.set(seat, c);
         G.seats[seat] = { name, human: true, on: true, token: tok };
+        // Samakan catatan semua orang di meja.
+        REC.merge(m.hist);
+        for (const x of conns.values()) send(x, { t: 'hist', list: REC.all() });
         toast(name + ' masuk');
         sync();
       } else if (conns.get(seat) !== c) return;
@@ -196,12 +213,13 @@
     peer.on('open', () => {
       if (my !== session) return;
       link = peer.connect(TABLE, { reliable: true });
-      link.on('open', () => { heard = Date.now(); send(link, { t: 'join', name: myName, token }); });
+      link.on('open', () => { heard = Date.now(); send(link, { t: 'join', name: myName, token, hist: REC.all() }); });
       link.on('data', m => {
         if (my !== session || !m) return;
         clearTimeout(slow);
         heard = Date.now();
         if (m.t === 'ping') send(link, { t: 'pong' });
+        else if (m.t === 'hist') { if (REC.merge(m.list) && document.getElementById('stats').open) fillStats(); }
         else if (m.t === 'bye') { closePeer(); home(m.msg); }
         else if (m.t === 'sync') {
           mode = 'guest'; status = '';
@@ -272,6 +290,7 @@
       <div class="row">${busy ? '<button class="btn ghost" data-do="cancel" data-k="cancel">Batal</button>'
         : `<button class="btn main" data-do="enter" data-k="enter">Masuk meja</button>
            <button class="btn" data-do="solo" data-k="solo">Main sendiri</button>
+           <button class="btn ghost" data-do="stats" data-k="stats">Leaderboard</button>
            <button class="btn ghost" data-do="rules" data-k="rules">Cara main</button>`}</div>
       <p role="status">${esc(status)}</p></section></div>`;
   }
@@ -286,6 +305,7 @@
       <div class="row">${pick('rounds', 'Panjang permainan', P.opts.rounds, [[1, '1 ronde'], [2, '2 ronde'], [4, '4 ronde']])}
         ${pick('limit', 'Batas waktu giliran', P.opts.limit, [[15, '15 detik'], [30, '30 detik'], [60, '60 detik'], [0, 'Tanpa batas']])}</div>
       <div class="row">${host ? `<button class="btn main" data-do="start" data-k="start">Mulai: ${n} orang, ${4 - n} bot</button><button class="btn" data-do="copy" data-k="copy">Salin tautan</button>` : ''}
+        <button class="btn ghost" data-do="stats" data-k="stats">Leaderboard</button>
         <button class="btn ghost" data-do="leave" data-k="leave">Keluar</button></div></section></div>`;
   }
 
@@ -329,8 +349,9 @@
     const v = P.v, me = v.seat, mine = v.phase === 'discard' && v.turn === me;
     const fresh = v.drawn !== null ? v.hand.length - 1 : -1;
     return `<div class="table"><header class="bar"><p>Ronde ${WINDS[v.round]}, tangan ${v.handNo}</p>
+        <button class="btn ghost" data-do="stats" data-k="stats">Skor</button>
         <button class="btn ghost" data-do="rules" data-k="rules">Aturan</button>
-        <button class="btn ghost" data-do="sound" data-k="sound" aria-pressed="${sound}">Suara ${sound ? 'nyala' : 'mati'}</button>
+        <button class="btn ghost" data-do="sound" data-k="sound" aria-pressed="${sound}">Suara</button>
         <button class="btn ghost" data-do="leave" data-k="leave">Keluar</button></header>
       <div class="play">${[2, 3, 1].map(r => seatHTML((me + r) % 4, r)).join('')}
         <div class="mid">${[0, 1, 2, 3].map(r => {
@@ -357,7 +378,17 @@
       <table><tbody>${order.map(i => `<tr><td>${nm(i)}</td><td>${r.pay[i] > 0 ? '+' : ''}${r.pay[i]}</td><td>${v.scores[i]} poin</td></tr>`).join('')}</tbody></table>
       ${v.over ? `<p><b>Permainan selesai. Skor tertinggi: ${order.filter(i => v.scores[i] === v.scores[order[0]]).map(nm).join(', ')}.</b></p>` : ''}
       <div class="row">${mode === 'host' ? `<button class="btn main" data-do="next" data-k="next">${v.over ? 'Main lagi dari awal' : 'Tangan berikutnya'}</button>` : `<p>Menunggu ${nm(0)} melanjutkan.</p>`}
-        <button class="btn ghost" data-do="hide" data-k="hide">Lihat meja</button></div></div></div>`;
+        <button class="btn ghost" data-do="stats" data-k="stats2">Leaderboard</button><button class="btn ghost" data-do="hide" data-k="hide">Lihat meja</button></div></div></div>`;
+  }
+  function fillStats() {
+    const list = REC.all(), top = REC.leaderboard(list), wins = list.filter(r => r.win >= 0).slice(-50).reverse();
+    const when = t => new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const who = (r, i) => esc(r.names[i]) + (r.human[i] ? '' : ' (bot)');
+    document.getElementById('statsBody').innerHTML = `<h2>Leaderboard</h2>` + (top.length ? `<table class="num"><thead><tr><th>Pemain</th><th>Poin</th><th>Menang</th><th>Faan terbaik</th></tr></thead><tbody>${
+      top.map((p, i) => `<tr><td>${i + 1}. ${esc(p.name)}</td><td>${p.points > 0 ? '+' : ''}${p.points}</td><td>${p.wins} dari ${p.hands}</td><td>${p.best === null ? '-' : p.best}</td></tr>`).join('')}</tbody></table>
+      <h3>Riwayat menang</h3>${wins.length ? `<ol class="hist">${wins.map(r => `<li><div><b>${who(r, r.win)}</b> +${r.pay[r.win]} poin, ${r.faan} faan</div>
+        <small>${esc(r.note)}. ${r.from < 0 ? 'Ambil sendiri' : 'Dari ' + who(r, r.from)}, ${when(r.at)}</small></li>`).join('')}</ol>` : '<p>Belum ada yang menang.</p>'}`
+      : '<p>Belum ada catatan. Hasil setiap tangan di meja bersama muncul di sini.</p>') + '<p><small>Main sendiri tidak dicatat. Pakai nama yang sama setiap bermain agar poin Anda terkumpul.</small></p>';
   }
   function tick() {
     const el = document.getElementById('time');
@@ -392,7 +423,8 @@
       leave();
     },
     start() { G.s = MJ.newMatch(G.opts.rounds); sync(); },
-    next() { if (MJ.next(G.s)) sync(); },
+    next() { if (G.s.over) G.s.id = newId(); if (MJ.next(G.s)) sync(); },
+    stats() { fillStats(); document.getElementById('stats').showModal(); },
     kick(i) {
       const c = conns.get(i);
       conns.delete(i); G.seats[i] = botSeat(i);

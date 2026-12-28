@@ -24,6 +24,17 @@ assert.strictEqual(sc('19m 19s 19p 12345677z').faan, 13);
 assert.strictEqual(M.shanten(M.count(T('678m 234s 99s 345p 555p')), 0), -1);
 assert.strictEqual(M.shanten(M.count(T('23m 456m 789m 123p 55p')), 0), 0);
 
+// Riwayat dan leaderboard
+const R = require('./records.js');
+const seats = ['Ani', 'Budi', 'Bot', 'ani '].map((name, i) => ({ name, human: i !== 2 }));
+const rec = (id, winner, pay, faan) => R.fromHand(id, seats, { winner, from: null, pay, faan, items: [['Semua pung', 3]] }, 1000);
+const h1 = rec('aaa-1', 1, [-2, 6, -2, -2], 0), h2 = rec('aaa-2', null, [0, 0, 0, 0]), h3 = rec('aaa-3', 2, [-4, -4, 12, -4], 1);
+assert(R.merge([h1, h2, h3]) && !R.merge([h1]) && R.all().length === 3);
+assert(!R.merge([{ ...h1, id: '<b>' }, { ...h1, id: 'aaa-9', pay: ['x', 0, 0, 0] }, null, 5]) && !R.merge('x'));
+const lb = R.leaderboard(R.all());
+assert.deepStrictEqual(lb.map(p => [p.name.trim().toLowerCase(), p.points, p.wins]), [['budi', 2, 1], ['ani', -12, 0]]);
+assert.strictEqual(lb[0].best, 0);
+
 // Permainan bot penuh: setiap langkah harus sah dan 136 ubin tidak boleh hilang atau bertambah.
 const stat = { menang: 0, seri: 0, chicken: 0, faan: 0, chow: 0, pung: 0, kong: 0 };
 let slowest = 0;
