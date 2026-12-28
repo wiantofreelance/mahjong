@@ -86,6 +86,29 @@ input,select{min-height:48px;padding:8px 14px;border-radius:10px;border:1px soli
 .hand button.sel{transform:translateY(-12px)}
 .hand button.drag,.hand.mine button.drag{transition:none;position:relative;z-index:5;cursor:grabbing;filter:drop-shadow(0 8px 8px #0008)}
 
+/* Seret ke meja untuk membuang */
+.mid{position:relative}
+.dropping .mid{outline:4px solid var(--gold);outline-offset:-4px}
+.dropping .mid::after{content:"Lepas untuk membuang";position:absolute;inset:auto 0 0;margin:auto;width:max-content;max-width:94%;background:var(--gold);color:#2b2005;font-weight:800;padding:4px 16px;border-radius:10px 10px 0 0}
+
+/* Tulisan besar chow, pong, kong, dan menang */
+#shout{position:fixed;inset:0;z-index:30;overflow:hidden;pointer-events:none;display:none;--c:#7be0a8}
+#shout.on{display:grid;place-content:center;justify-items:center;gap:clamp(8px,2vh,20px);background:radial-gradient(#061d1ae6,#061d1a66);animation:shout-in .15s}
+#shout.pong{--c:#ff7a5c}#shout.kong,#shout.win{--c:var(--gold)}
+#shout.win{background:radial-gradient(#7a1a0ef2,#2b0a06d9)}
+#shout .burst{position:absolute;left:50%;top:50%;width:170vmax;height:170vmax;margin:-85vmax;opacity:.32;background:repeating-conic-gradient(var(--c) 0 9deg,#0000 9deg 20deg);-webkit-mask:radial-gradient(#000,#0000 55%);mask:radial-gradient(#000,#0000 55%);animation:shout-spin 9s linear infinite}
+#shout .word{position:relative;font:800 min(23vw,44vh)/.9 "Baloo 2","Nunito Sans",sans-serif;color:var(--c);text-shadow:0 .03em 0 #fff6,0 .06em 0 #2b0a06,0 .09em 0 #2b0a06,0 .16em .12em #000a;transform:rotate(-5deg);animation:shout-slam .45s cubic-bezier(.2,1.6,.4,1)}
+#shout.win .word{font-size:min(16.5vw,40vh)}
+#shout .by{position:relative;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 16px;max-width:94vw;background:var(--ivory);color:#1d2b3a;border-radius:14px;padding:8px 18px;font-size:clamp(20px,4vw,34px);line-height:1.2;animation:shout-up .4s .12s backwards}
+#shout .by b{overflow-wrap:anywhere}
+#shout .by span{display:flex;flex-wrap:wrap;gap:2px;--w:clamp(24px,4vw,44px)}
+#shout .bits i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;animation:shout-fall var(--t) var(--d) linear backwards;opacity:0}
+@keyframes shout-in{from{opacity:0}}
+@keyframes shout-spin{to{transform:rotate(360deg)}}
+@keyframes shout-slam{from{transform:rotate(9deg) scale(3);opacity:0}}
+@keyframes shout-up{from{transform:translateY(60px);opacity:0}}
+@keyframes shout-fall{from{transform:none;opacity:1}to{transform:translate(var(--x),105vh) rotate(var(--r));opacity:1}}
+
 /* Hasil */
 .over{position:fixed;inset:0;background:#061d1acc;display:grid;place-items:center;padding:16px;z-index:10;overflow:auto}
 .card{background:var(--ivory);color:#1d2b3a;border-radius:18px;padding:clamp(18px,3vw,32px);width:min(680px,100%);display:grid;gap:14px}
@@ -144,4 +167,4 @@ dialog ul{padding-left:20px}
   .acts{min-height:44px;flex-wrap:nowrap;justify-content:flex-end}.acts .say{flex:0 1 auto;font-size:14px;line-height:1.2}.acts .say small{font-size:13px}.acts .btn{padding:4px 12px}
   .waits{flex-wrap:nowrap;overflow-x:auto;min-height:0;font-size:13px;white-space:nowrap}.waits .t{--w:20px}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

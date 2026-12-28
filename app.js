@@ -22,7 +22,8 @@
     store.set('sessionStorage', 'token', token);
   }
   let myName = store.get('localStorage', 'name') || '';
-  let sound = store.get('localStorage', 'sound') !== false;
+  const savedSound = store.get('localStorage', 'sound');
+  FX.mode = savedSound === false ? 'senyap' : savedSound;
 
   let mode = 'home';      // home | wait | host | guest
   let status = '';
@@ -37,20 +38,7 @@
   let seated = false;     // pernah duduk di room ini, jadi tunggu room master bila ia hilang
   const conns = new Map(); // kursi -> koneksi
 
-  /* ---------- Suara dan pesan ---------- */
-  let audio = null;
-  function beep(freq, len = .09, vol = .08) {
-    if (!sound) return;
-    try {
-      audio = audio || new AudioContext();
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.type = 'triangle'; o.frequency.value = freq;
-      g.gain.setValueAtTime(vol, audio.currentTime);
-      g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + len);
-      o.connect(g).connect(audio.destination);
-      o.start(); o.stop(audio.currentTime + len);
-    } catch { /* browser menolak suara */ }
-  }
+  /* ---------- Pesan ---------- */
   let toastTimer;
   function toast(msg) {
     const el = document.getElementById('toast');
@@ -95,7 +83,7 @@
     schedule();
     store.set('sessionStorage', 'room', G);
     for (const [seat, c] of conns) send(c, packet(seat));
-    receive(packet(0));
+    receive(JSON.parse(JSON.stringify(packet(0)))); // salinan, agar bisa dibandingkan dengan keadaan sebelumnya
   }
   function schedule() {
     clearTimeout(botTimer); clearTimeout(limitTimer);
@@ -309,7 +297,8 @@
     });
   }
   function home(msg = '') {
-    clearTimeout(botTimer); clearTimeout(limitTimer);
+    clearTimeout(botTimer); clearTimeout(limitTimer); clearTimeout(resultTimer);
+    FX.clear();
     G = P = null; mode = 'home'; status = msg; seated = false; lastStep = -1; hostDeadline = 0;
     store.set('sessionStorage', 'room', null);
     store.set('sessionStorage', 'guest', null);
@@ -339,9 +328,13 @@
     for (const t of hand) if (have[t] < want[t]) { manual.push(t); have[t]++; }
     dropped = -1;
   }
+  const myTurn = () => !!(P && P.v && P.v.phase === 'discard' && P.v.turn === P.v.seat);
   function moveDrag(e) {
     const { el } = drag, box = el.parentNode;
-    const over = [...box.children].find(b => {
+    // Cukup jauh di atas tangan berarti ubin dibawa ke meja.
+    drag.out = e.clientY < box.getBoundingClientRect().top - 50;
+    box.closest('.table').classList.toggle('dropping', drag.out && myTurn());
+    const over = !drag.out && [...box.children].find(b => {
       if (b === el) return false;
       const r = b.getBoundingClientRect();
       return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
@@ -366,7 +359,11 @@
     skipClick = true; setTimeout(() => (skipClick = false), 50);
     const now = P && P.v ? shown() : [];
     // Tangan boleh bertambah ubin baru selama menggeser. Kalau berubah selain itu, batalkan geseran.
-    if (e.type === 'pointerup' && d.base.every((t, i) => now[i] === t)) {
+    const same = e.type === 'pointerup' && d.base.every((t, i) => now[i] === t);
+    if (same && d.out) {
+      if (myTurn()) { sel = +d.el.dataset.i; render(); return drop(); }
+      toast('Belum giliran Anda');
+    } else if (same) {
       const order = [...d.el.parentNode.children].map(b => +b.dataset.i);
       for (let i = order.length; i < now.length; i++) order.push(i);
       if (order.some((x, i) => x !== i)) {
@@ -397,6 +394,7 @@
   document.addEventListener('pointercancel', endDrag);
 
   /* ---------- Menerima keadaan terbaru ---------- */
+  let resultTimer;
   function receive(p) {
     const old = P && P.v, v = p.v;
     if (!old || !v || String(old.hand) !== String(v.hand)) sel = -1;
@@ -406,21 +404,34 @@
     if (!old || !v || old.step !== v.step) freshMoved = false;
     P = p;
     deadline = p.left ? Date.now() + p.left : 0;
+    const who = i => (i === p.me ? 'Anda' : p.seats[i].name), total = x => x.discards.reduce((n, d) => n + d.length, 0);
+    let called = false;
+    if (!v || v.phase !== 'end') clearTimeout(resultTimer);
     if (old && v && old.step !== v.step && old.handNo === v.handNo) {
       for (let i = 0; i < 4; i++) {
         const a = old.melds[i], b = v.melds[i];
         const m = b.find((x, j) => !a[j] || a[j].k !== x.k);
-        if (m) { toast(`${i === p.me ? 'Anda' : p.seats[i].name}: ${{ chow: 'Chow', pung: 'Pung', kong: 'Kong' }[m.k]}!`); beep(520, .18); }
+        if (m) { called = true; FX.call({ chow: 'chow', pung: 'pong', kong: 'kong' }[m.k], who(i), meldTiles(m)); }
       }
-      if (v.phase === 'claim' && !v.last.rob) beep(260);
-      if (v.phase === 'end') { beep(660, .2); setTimeout(() => beep(880, .35), 160); }
+      if (v.phase === 'end') {
+        const r = v.result;
+        if (r.winner === null) FX.play('seri');
+        else {
+          // Efek menang dulu, baru papan hasil.
+          FX.win(who(r.winner), r.hand, 3600);
+          hideResult = true;
+          resultTimer = setTimeout(() => { hideResult = false; render(); }, 3400);
+        }
+      } else if (total(v) > total(old)) FX.play('discard');
     }
-    if (v && v.opts.length && (!old || old.step !== v.step)) beep(740, .12);
+    if (v && v.phase !== 'end' && (!old || old.handNo !== v.handNo || old.phase === 'end')) { FX.clear(); FX.play('shuffle'); }
+    else if (v && v.opts.length && old.step !== v.step && !called) FX.play(v.phase === 'claim' ? 'claim' : 'turn');
     render();
   }
 
   /* ---------- Tampilan ---------- */
   function render() {
+    FX.music(!!(P && P.v && P.v.phase !== 'end' && (mode === 'host' || mode === 'guest')));
     if (drag && drag.on) return; // tunggu sampai ubin dilepas
     const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
     app.innerHTML = (mode === 'host' || mode === 'guest') && P ? (P.v ? tableHTML() : lobbyHTML()) : homeHTML();
@@ -459,9 +470,9 @@
         <button class="btn ghost" data-do="leave" data-k="leave">Keluar</button></div></section></div>`;
   }
 
+  const meldTiles = m => (m.k === 'chow' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'kong' ? 4 : 3).fill(m.t));
   const meldHTML = m => {
-    const tiles = m.k === 'chow' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'kong' ? 4 : 3).fill(m.t);
-    return `<div class="meld">${tiles.map((t, i) => TILE.svg(m.closed && (i === 0 || i === 3) ? -1 : t)).join('')}</div>`;
+    return `<div class="meld">${meldTiles(m).map((t, i) => TILE.svg(m.closed && (i === 0 || i === 3) ? -1 : t)).join('')}</div>`;
   };
   function seatHTML(i, rel) {
     const v = P.v, s = P.seats[i], w = (i - v.dealer + 4) % 4;
@@ -481,7 +492,7 @@
     return (v.hand.length % 3 === 2 ? 'Setelah dibuang, menunggu:' : 'Tangan siap, menunggu:') + w.map(t => `<span>${TILE.svg(t)} sisa ${Math.max(0, 4 - seen[t])}</span>`).join('');
   }
   function actsHTML(v) {
-    const label = { win: 'Menang', pung: 'Pung', kong: 'Kong', chow: 'Chow', pass: 'Lewati' };
+    const label = { win: 'Menang', pung: 'Pong', kong: 'Kong', chow: 'Chow', pass: 'Lewati' };
     const btns = v.opts.map((o, i) => {
       if (o.a === 'discard') return '';
       const tiles = o.a === 'chow' ? [o.t, o.t + 1, o.t + 2] : o.a === 'kong' ? [o.t] : [];
@@ -489,19 +500,20 @@
     }).join('');
     const mine = v.phase === 'discard' && v.turn === v.seat;
     let say = '', sub = '';
-    if (mine) { say = 'Giliran Anda'; sub = sel < 0 ? 'Pilih ubin untuk dibuang' : TILE.name(shown()[sel]) + ': ketuk lagi untuk membuang'; }
+    if (mine) { say = 'Giliran Anda'; sub = sel < 0 ? 'Ketuk ubin, atau seret ke meja untuk membuang' : TILE.name(shown()[sel]) + ': ketuk lagi untuk membuang'; }
     else if (v.phase === 'claim' && v.opts.length) { say = v.last.rob ? 'Rebut kong ini?' : `Ambil ${TILE.name(v.last.t)}?`; sub = 'Dari ' + esc(P.seats[v.last.from].name); }
     else if (v.phase === 'claim') say = 'Menunggu pemain lain';
     else if (v.phase === 'discard') say = `Giliran ${esc(P.seats[v.turn].name)}`;
-    return `<div class="say">${say} <span id="time"></span><small>${sub}</small></div>${btns}${mine ? `<button class="btn ghost" data-do="hint" data-k="hint">Saran</button><button class="btn main" data-do="drop" data-k="drop" ${sel < 0 ? 'disabled' : ''}>Buang</button>` : ''}`;
+    return `<div class="say">${say} <span id="time"></span><small>${sub}</small></div>${btns}${mine ? `<button class="btn main" data-do="drop" data-k="drop" ${sel < 0 ? 'disabled' : ''}>Buang</button>` : ''}`;
   }
+  const SOUND = { musik: 'Musik', efek: 'Efek', senyap: 'Senyap' };
   function tableHTML() {
     const v = P.v, me = v.seat, mine = v.phase === 'discard' && v.turn === me;
     const fresh = v.drawn !== null && !freshMoved ? v.hand.length - 1 : -1;
     return `<div class="table"><header class="bar"><p><span class="wide">Ronde </span>${WINDS[v.round]}, tangan ${v.handNo}${P.solo ? '' : `<small>Room ${esc(P.code)}</small>`}</p>
         <button class="btn ghost" data-do="stats" data-k="stats">Skor</button>
         <button class="btn ghost" data-do="rules" data-k="rules">Aturan</button>
-        <button class="btn ghost" data-do="sound" data-k="sound" aria-pressed="${sound}">Suara</button>
+        <button class="btn ghost" data-do="sound" data-k="sound" aria-label="Ganti suara, sekarang ${SOUND[FX.mode]}">${SOUND[FX.mode]}</button>
         <button class="btn ghost" data-do="leave" data-k="leave">Keluar</button></header>
       <div class="play">${[2, 3, 1].map(r => seatHTML((me + r) % 4, r)).join('')}
         <div class="mid">${[0, 1, 2, 3].map(r => {
@@ -540,9 +552,12 @@
         <small>${esc(r.note)}. ${r.from < 0 ? 'Ambil sendiri' : 'Dari ' + who(r, r.from)}, ${when(r.at)}</small></li>`).join('')}</ol>` : '<p>Belum ada yang menang.</p>'}`
       : '<p>Belum ada catatan. Hasil setiap tangan di room muncul di sini.</p>') + '<p><small>Main sendiri tidak dicatat. Pakai nama yang sama setiap bermain agar poin Anda terkumpul.</small></p>';
   }
+  let ticked = 0;
   function tick() {
-    const el = document.getElementById('time');
-    if (el) el.textContent = deadline ? `(${Math.max(0, Math.ceil((deadline - Date.now()) / 1000))} dtk)` : '';
+    const el = document.getElementById('time'), left = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
+    if (el) el.textContent = deadline ? `(${left} dtk)` : '';
+    if (left !== ticked && left > 0 && left <= 5 && P && P.v && P.v.opts.length) FX.play('tick');
+    ticked = left;
   }
   setInterval(tick, 500);
 
@@ -592,14 +607,17 @@
       const url = `${location.href.split('#')[0]}#${code}`;
       navigator.clipboard.writeText(`Ayo main mahjong! Kode room: ${code}\n${url}`).then(() => toast('Kode dan tautan disalin'), () => toast(url));
     },
-    sound() { sound = !sound; store.set('localStorage', 'sound', sound); render(); beep(740); },
+    sound() {
+      store.set('localStorage', 'sound', FX.next());
+      toast({ musik: 'Musik dan efek suara menyala', efek: 'Efek suara saja', senyap: 'Semua suara mati' }[FX.mode]);
+      render(); FX.play('turn');
+    },
     sort() { manual = null; sel = -1; render(); },
     tile(i) { if (P.v.phase !== 'discard' || P.v.turn !== P.v.seat) return; if (sel === i) drop(); else { sel = i; render(); } },
     drop,
-    hint() { sel = shown().lastIndexOf(MJ.bestDiscard(P.v).t); render(); },
     opt(i) { play(P.v.opts[i]); },
     hide() { hideResult = true; render(); },
-    show() { hideResult = false; render(); }
+    show() { clearTimeout(resultTimer); FX.clear(); hideResult = false; render(); }
   };
   document.addEventListener('click', e => {
     if (skipClick) { skipClick = false; return; }

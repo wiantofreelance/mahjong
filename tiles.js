@@ -24,7 +24,7 @@ const TILE = (() => {
     }).join('');
   }
   function sticks(n) {
-    if (n === 1) return `<g transform="translate(6 17) scale(.24)">${chickenShape()}</g>`;
+    if (n === 1) return bird();
     const rows = { 2: [1, 1], 3: [1, 2], 4: [2, 2], 5: [2, 1, 2], 6: [3, 3], 7: [1, 3, 3], 8: [4, 4], 9: [3, 3, 3] }[n];
     const h = rows.length === 3 ? 17 : 24;
     return grid(rows, rows.length === 3 ? 21 : 28, rows.length === 3 ? 63 : 58).map(([x, y], i) => {
@@ -32,6 +32,18 @@ const TILE = (() => {
       const c = red ? RED : GREEN;
       return `<rect x="${x - 3.6}" y="${y - h / 2}" width="7.2" height="${h}" rx="3.4" fill="${c}"/><path d="M${x - 4.6} ${y}h9.2" stroke="${c}" stroke-width="3.4" stroke-linecap="round"/><path d="M${x} ${y - h / 2 + 3}v${h / 2 - 5.5}M${x} ${y + 3}v${h / 2 - 5.5}" stroke="#fbf6e6" stroke-width="1.2" stroke-linecap="round" opacity=".75"/>`;
     }).join('');
+  }
+  // 1 bambu memakai burung, seperti pada ubin mahjong biasa.
+  function bird() {
+    const eye = (x, y, c) => `<circle cx="${x}" cy="${y}" r="4.6" fill="${GREEN}"/><circle cx="${x}" cy="${y}" r="2.4" fill="${c}"/>`;
+    return `<path d="M34 50C40 42 45 32 46 21M35 52C43 47 49 41 52 34M35 54C43 53 49 51 53 47" fill="none" stroke="${GREEN}" stroke-width="3" stroke-linecap="round"/>
+      ${eye(46, 20, RED)}${eye(52, 33, BLUE)}${eye(53, 46, RED)}
+      <path d="M24 60v7M30 60v7" stroke="${RED}" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M8 68.500h44" stroke="${GREEN}" stroke-width="4" stroke-linecap="round"/><path d="M20 66v5M39 66v5" stroke="#fbf6e6" stroke-width="1.4"/>
+      <path d="M13 30c0-6 4-9 9-9s8 4 8 9c0 6 9 10 10 19 0 8-6 13-14 13-9 0-14-6-13-14 1-6 3-9 2-13-1-2-2-3-2-5z" fill="${BLUE}"/>
+      <path d="M22 43c7-1 14 2 16 9-5 5-14 5-18-1-1-3 0-6 2-8z" fill="${RED}"/><path d="M25 47c4 0 7 1 9 4" fill="none" stroke="#fbf6e6" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M13.500 27 6 31l8 2z" fill="#e0a11f"/><path d="M20 21l-3-5M23 21v-6M26 22l3-5" stroke="${RED}" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="19.500" cy="28" r="2.600" fill="#fbf6e6"/><circle cx="19" cy="28" r="1.300" fill="#1d2b3a"/>`;
   }
   function face(t) {
     const n = t % 9 + 1;
