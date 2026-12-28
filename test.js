@@ -35,17 +35,30 @@ const lb = R.leaderboard(R.all());
 assert.deepStrictEqual(lb.map(p => [p.name.trim().toLowerCase(), p.points, p.wins]), [['budi', 2, 1], ['ani', -12, 0]]);
 assert.strictEqual(lb[0].best, 0);
 
+// Expert: pemain berikutnya yang buru-buru mengambil ubin tidak boleh menghilangkan pong pemain lain.
+{
+  const s = M.newMatch(1, true);
+  s.hands[0] = T('5m 147m 258p 369s 123z 5z'); s.hands[1] = T('159m 159p 159s 1234z'); s.hands[2] = T('55m 19p 28s 1234567z'); s.hands[3] = T('28m 37p 46s 1234567z');
+  s.drawn = 4;
+  assert(M.act(s, 0, { a: 'discard', t: 4 }));
+  const wall = s.wall.length;
+  assert(M.act(s, 1, { a: 'pass' }) && !M.act(s, 1, { a: 'pass' }) && M.act(s, 3, { a: 'pass' }));
+  assert(s.phase === 'claim' && s.wall.length === wall, 'ubin tidak boleh terambil sebelum semua mendapat kesempatan');
+  assert(M.act(s, 2, { a: 'pung', t: 4 }) && s.turn === 2 && s.melds[2][0].k === 'pung');
+}
+
 // Permainan bot penuh: setiap langkah harus sah dan 136 ubin tidak boleh hilang atau bertambah.
 const stat = { menang: 0, seri: 0, chicken: 0, faan: 0, chow: 0, pung: 0, kong: 0 };
 let slowest = 0;
 for (let g = 0; g < 60; g++) {
-  const s = M.newMatch(1);
+  const s = M.newMatch(1, g % 2 === 1); // bergantian Easy dan Expert
   for (let guard = 0; ; guard++) {
     assert(guard < 20000, 'permainan macet');
     if (s.phase !== 'end') {
       const p = M.pending(s);
       assert(p.length, 'tidak ada yang bisa jalan');
       const seat = p[Math.floor(Math.random() * p.length)];
+      if (s.expert && s.phase === 'claim') assert.strictEqual(Object.keys(s.claims).length, 3, 'Expert harus menanya semua pemain');
       const v = M.view(s, seat);
       const t0 = performance.now();
       const a = M.botAction(v);

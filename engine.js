@@ -222,8 +222,8 @@
   }
 
   /* ---------- Jalannya permainan ---------- */
-  function newMatch(rounds) {
-    const s = { rounds, round: 0, dealer: 0, handNo: 0, scores: [0, 0, 0, 0], step: 0 };
+  function newMatch(rounds, expert = false) {
+    const s = { rounds, expert, round: 0, dealer: 0, handNo: 0, scores: [0, 0, 0, 0], step: 0 };
     deal(s);
     return s;
   }
@@ -275,7 +275,8 @@
         }
       }
     }
-    if (o.length) o.push({ a: 'pass' });
+    // Expert: semua pemain ditanya setiap kali, supaya jeda permainan tidak membocorkan siapa yang bisa mengambil.
+    if (o.length || s.expert) o.push({ a: 'pass' });
     return o;
   }
   function openClaims(s, t, from, rob) {

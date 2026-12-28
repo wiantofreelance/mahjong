@@ -48,12 +48,13 @@
   }
 
   /* ---------- Room master ---------- */
-  let botTimer, limitTimer, lastStep = -1, hostDeadline = 0;
+  const CLAIM_MS = 5000; // Expert: waktu untuk merebut setiap buangan
+  let botTimer, limitTimer, lastStep = -1, hostDeadline = 0, stepAt = 0;
   const botSeat = i => ({ name: BOT_NAMES[i], human: false, on: true });
   const plays = i => G.seats[i].human && G.seats[i].on;
 
   function newRoom(solo) {
-    G = { solo, code, seats: [{ name: myName, human: true, on: true, token }, botSeat(1), botSeat(2), botSeat(3)], opts: { rounds: 1, limit: solo ? 0 : 30 }, s: null };
+    G = { solo, code, seats: [{ name: myName, human: true, on: true, token }, botSeat(1), botSeat(2), botSeat(3)], opts: { rounds: 1, limit: solo ? 0 : 30, level: store.get('localStorage', 'level') === 1 ? 1 : 0 }, s: null };
   }
   function packet(seat) {
     const s = G.s;
@@ -92,7 +93,15 @@
     if (s.step !== lastStep) {
       lastStep = s.step;
       const sec = G.opts.limit && (s.phase === 'claim' ? Math.min(15, G.opts.limit) : G.opts.limit);
-      hostDeadline = sec ? Date.now() + sec * 1000 : 0;
+      stepAt = Date.now();
+      hostDeadline = sec ? stepAt + sec * 1000 : 0;
+    }
+    if (s.expert && s.phase === 'claim') {
+      // Pemain berikutnya boleh berpikir sampai batas giliran. Setelah ia mengambil ubin, kesempatan yang lain habis,
+      // tetapi mereka selalu mendapat waktu minimal.
+      const nxt = s.last.rob ? -1 : (s.last.from + 1) % 4;
+      const thinking = nxt >= 0 && plays(nxt) && MJ.pending(s).includes(nxt);
+      hostDeadline = !thinking ? stepAt + CLAIM_MS : G.opts.limit ? stepAt + Math.min(15, G.opts.limit) * 1000 : 0;
     }
     const bot = MJ.pending(s).find(i => !plays(i));
     if (bot !== undefined) botTimer = setTimeout(() => {
@@ -394,7 +403,8 @@
   document.addEventListener('pointercancel', endDrag);
 
   /* ---------- Menerima keadaan terbaru ---------- */
-  let resultTimer;
+  let resultTimer, picking = null, popKey = '';
+  const expert = () => !!(P && P.opts.level);
   function receive(p) {
     const old = P && P.v, v = p.v;
     if (!old || !v || String(old.hand) !== String(v.hand)) sel = -1;
@@ -402,6 +412,7 @@
     if (!old || !v || old.handNo !== v.handNo) manual = null;
     if (manual) reconcile(v.hand);
     if (!old || !v || old.step !== v.step) freshMoved = false;
+    if (!old || !v || old.step !== v.step) picking = null;
     P = p;
     deadline = p.left ? Date.now() + p.left : 0;
     const who = i => (i === p.me ? 'Anda' : p.seats[i].name), total = x => x.discards.reduce((n, d) => n + d.length, 0);
@@ -425,7 +436,11 @@
       } else if (total(v) > total(old)) FX.play('discard');
     }
     if (v && v.phase !== 'end' && (!old || old.handNo !== v.handNo || old.phase === 'end')) { FX.clear(); FX.play('shuffle'); }
-    else if (v && v.opts.length && old.step !== v.step && !called) FX.play(v.phase === 'claim' ? 'claim' : 'turn');
+    else if (v && v.opts.length && old.step !== v.step && !called) {
+      // Di Expert tidak ada bunyi "bisa diambil"; hanya bunyi saat giliran mengambil ubin.
+      if (!expert() || v.phase !== 'claim') FX.play(v.phase === 'claim' ? 'claim' : 'turn');
+      else if (iDraw(v)) FX.play('turn');
+    }
     render();
   }
 
@@ -459,13 +474,15 @@
     const host = mode === 'host', n = P.seats.filter(s => s.human).length;
     const pick = (id, label, value, list) => `<label for="${id}">${label}<select id="${id}" data-k="${id}" ${host ? '' : 'disabled'}>${list.map(([v, t]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
     return `<div class="home lobby">${poster()}<section class="panel">
-      <h1>Room <span class="code">${esc(P.code)}</span></h1>
-      <p>${host ? 'Anda room master. Bagikan kode ini ke teman, dan biarkan halaman ini tetap terbuka karena permainan berjalan di browser Anda.' : 'Anda sudah masuk. Room master akan memulai permainan.'}</p>
-      <ul class="seats">${P.seats.map((s, i) => `<li class="${s.human ? '' : 'bot'}"><span class="wind cjk">${WIND_CJK[i]}</span><b>${esc(s.name)}${i === P.me ? ' (Anda)' : ''}${i ? '' : '<small>Room master</small>'}</b>${
+      <h1>${P.solo ? 'Main sendiri' : `Room <span class="code">${esc(P.code)}</span>`}</h1>
+      <p>${P.solo ? 'Anda melawan 3 bot. Hasilnya tidak dicatat di leaderboard.' : host ? 'Anda room master. Bagikan kode ini ke teman, dan biarkan halaman ini tetap terbuka karena permainan berjalan di browser Anda.' : 'Anda sudah masuk. Room master akan memulai permainan.'}</p>
+      <ul class="seats">${P.seats.map((s, i) => `<li class="${s.human ? '' : 'bot'}"><span class="wind cjk">${WIND_CJK[i]}</span><b>${esc(s.name)}${i === P.me ? ' (Anda)' : ''}${i || P.solo ? '' : '<small>Room master</small>'}</b>${
         host && i && s.human ? `<button class="btn ghost" data-do="kick" data-i="${i}">Keluarkan</button>` : ''}</li>`).join('')}</ul>
+      ${pick('level', 'Mode', P.opts.level || 0, [[0, 'Easy'], [1, 'Expert']])}
+      <p class="about">${P.opts.level ? 'Expert: game tidak memberi tahu apa pun. Anda sendiri yang harus sadar bisa chow, pong, kong, atau menang.' : 'Easy: game memberi tahu saat Anda bisa chow, pong, kong, atau menang.'}</p>
       <div class="row">${pick('rounds', 'Panjang permainan', P.opts.rounds, [[1, '1 ronde'], [2, '2 ronde'], [4, '4 ronde']])}
         ${pick('limit', 'Batas waktu giliran', P.opts.limit, [[15, '15 detik'], [30, '30 detik'], [60, '60 detik'], [0, 'Tanpa batas']])}</div>
-      <div class="row">${host ? `<button class="btn main" data-do="start" data-k="start">Mulai: ${n} orang, ${4 - n} bot</button><button class="btn" data-do="copy" data-k="copy">Salin undangan</button>` : ''}
+      <div class="row">${host ? `<button class="btn main" data-do="start" data-k="start">Mulai${P.solo ? '' : `: ${n} orang, ${4 - n} bot`}</button>${P.solo ? '' : '<button class="btn" data-do="copy" data-k="copy">Salin undangan</button>'}` : ''}
         <button class="btn ghost" data-do="stats" data-k="stats">Leaderboard</button>
         <button class="btn ghost" data-do="leave" data-k="leave">Keluar</button></div></section></div>`;
   }
@@ -506,11 +523,58 @@
     else if (v.phase === 'discard') say = `Giliran ${esc(P.seats[v.turn].name)}`;
     return `<div class="say">${say} <span id="time"></span><small>${sub}</small></div>${btns}${mine ? `<button class="btn main" data-do="drop" data-k="drop" ${sel < 0 ? 'disabled' : ''}>Buang</button>` : ''}`;
   }
+  /* ---------- Mode Expert ---------- */
+  const ASK = ['pass', 'chow', 'pung', 'kong', 'win'];
+  const iDraw = v => v.phase === 'claim' && !v.last.rob && (v.last.from + 1) % 4 === v.seat;
+  const MOCK = {
+    chow: ['Chow dari mana? Itu ubin apa coba, dilihat dulu!', 'Mau chow? Mimpi dulu sana!', 'Tidak bisa chow! Hitung 1, 2, 3 dulu yang benar.', 'Petok petok! Belum nyambung itu ubinnya.'],
+    left: ['Chow cuma boleh dari pemain di kiri. Baca aturan dulu, bos!', 'Itu bukan buangan dari kiri. Jangan serakah!'],
+    pung: ['Pong apaan? Ubin kembarnya mana?', 'Tidak bisa pong! Matanya dibuka dulu.', 'Pong pong pala lu peyang! Tidak ada pasangannya.', 'Pong halu! Coba cek lagi tangannya.'],
+    kong: ['Kong? Kingkong kali! Ubinnya kurang.', 'Tidak bisa kong! Berhitung sampai 4 dulu.', 'Kong kosong! Tidak ada empat kembar di situ.'],
+    win: ['Menang? Halu tingkat dewa!', 'Belum menang, jangan geer!', 'Ayam pun tahu itu belum jadi.', 'Sabar, belum waktunya pesta.'],
+    early: ['Belum ada yang bisa diambil. Sabar dikit!', 'Buru-buru amat, ngejar angkot?', 'Tunggu ada yang buang dulu, baru teriak.'],
+    late: ['Sudah ambil ubin, masa mau rebut lagi? Buang satu dulu!', 'Telat! Sekarang waktunya buang ubin.'],
+    again: ['Sudah ambil, mau nambah lagi? Ini bukan prasmanan!', 'Ubinmu sudah cukup. Buang satu dulu!']
+  };
+  const mock = k => FX.mock(MOCK[k][Math.floor(Math.random() * MOCK[k].length)]);
+  function expertHTML(v) {
+    const open = v.phase === 'claim' && v.opts.length > 0, mine = myTurn();
+    if (picking) {
+      const list = v.opts.map((o, i) => [o, i]).filter(([o]) => o.a === picking);
+      return `<div class="say">${picking === 'chow' ? 'Chow yang mana?' : 'Kong yang mana?'} <span id="time"></span></div>${list.map(([o, i]) =>
+        `<button class="btn main" data-do="opt" data-i="${i}" data-k="opt${i}">${(picking === 'chow' ? [o.t, o.t + 1, o.t + 2] : [o.t]).map(t => TILE.svg(t)).join('')}</button>`).join('')}<button class="btn ghost" data-do="unpick" data-k="unpick">Batal</button>`;
+    }
+    let say = `Giliran ${esc(P.seats[v.turn].name)}`, sub = '';
+    if (mine) { say = 'Giliran Anda'; sub = sel < 0 ? 'Ketuk ubin, atau seret ke meja untuk membuang' : TILE.name(shown()[sel]) + ': ketuk lagi untuk membuang'; }
+    else if (v.phase === 'claim') {
+      const who = v.last.from === v.seat ? 'Anda' : esc(P.seats[v.last.from].name);
+      say = `${who} ${v.last.rob ? 'mau kong' : 'membuang'} ${TILE.name(v.last.t)}`;
+      sub = !open ? 'Menunggu pemain lain' : iDraw(v) ? 'Giliran Anda mengambil ubin' : v.last.rob ? 'Diam saja, atau rebut?' : 'Mau direbut?';
+    }
+    const label = [open && !iDraw(v) ? 'Lewati' : 'Ambil ubin', 'Chow', 'Pong', 'Kong', 'Menang'];
+    return `<div class="say">${say} <span id="time"></span><small>${sub}</small></div>${mine ? `<button class="btn main" data-do="drop" data-k="drop" ${sel < 0 ? 'disabled' : ''}>Buang</button>` : ''}
+      <div class="asks">${label.map((t, i) => `<button class="btn a${i}" data-do="ask" data-i="${i}" data-k="ask${i}">${t}</button>`).join('')}</div>`;
+  }
+  function ask(i) {
+    const v = P.v, k = ASK[i], open = v.phase === 'claim' && v.opts.length > 0, mine = myTurn();
+    if (!open && !mine) return v.phase === 'claim' ? toast('Menunggu pemain lain') : mock('early');
+    if (k === 'pass') return open ? play({ a: 'pass' }) : mock('again');
+    const list = v.opts.filter(o => o.a === k);
+    if (list.length === 1) return play(list[0]);
+    if (list.length) { picking = k; return render(); }
+    if (mine && (k === 'chow' || k === 'pung')) return mock('late');
+    mock(k === 'chow' && !iDraw(v) ? 'left' : k);
+  }
+
   const SOUND = { musik: 'Musik', efek: 'Efek', senyap: 'Senyap' };
   function tableHTML() {
+    // Ubin yang baru dibuang tampil besar di depan pembuangnya sampai ada buangan berikutnya.
+    const hot = P.v.last && !P.v.last.rob && P.v.phase !== 'end' ? P.v.last.from : -1;
+    const key = hot < 0 ? '' : `${P.v.handNo}-${hot}-${P.v.discards[hot].length}`, pop = key !== popKey;
+    popKey = key;
     const v = P.v, me = v.seat, mine = v.phase === 'discard' && v.turn === me;
     const fresh = v.drawn !== null && !freshMoved ? v.hand.length - 1 : -1;
-    return `<div class="table"><header class="bar"><p><span class="wide">Ronde </span>${WINDS[v.round]}, tangan ${v.handNo}${P.solo ? '' : `<small>Room ${esc(P.code)}</small>`}</p>
+    return `<div class="table"><header class="bar"><p><span class="wide">Ronde </span>${WINDS[v.round]}, tangan ${v.handNo}${P.solo ? '' : `<small>Room ${esc(P.code)}${expert() ? ', Expert' : ''}</small>`}${P.solo && expert() ? '<small>Expert</small>' : ''}</p>
         <button class="btn ghost" data-do="stats" data-k="stats">Skor</button>
         <button class="btn ghost" data-do="rules" data-k="rules">Aturan</button>
         <button class="btn ghost" data-do="sound" data-k="sound" aria-label="Ganti suara, sekarang ${SOUND[FX.mode]}">${SOUND[FX.mode]}</button>
@@ -518,11 +582,11 @@
       <div class="play">${[2, 3, 1].map(r => seatHTML((me + r) % 4, r)).join('')}
         <div class="mid">${[0, 1, 2, 3].map(r => {
           const i = (me + r) % 4, d = v.discards[i];
-          return `<div class="pool p${r}">${d.map((t, k) => TILE.svg(t, v.last && !v.last.rob && v.last.from === i && k === d.length - 1 ? 'hot' : '')).join('')}</div>`;
+          return `<div class="pool p${r}">${d.map((t, k) => TILE.svg(t, i === hot && k === d.length - 1 ? 'hot' + (pop ? ' pop' : '') : '')).join('')}</div>`;
         }).join('')}<div class="info"><strong>${v.wall}</strong>ubin tersisa</div></div></div>
       <section class="me">${seatHTML(me, 0)}
-        <div class="waits">${v.phase === 'end' ? '' : waitsHTML(v)}</div>
-        <div class="acts">${v.phase === 'end' ? '<div class="say">Tangan selesai</div><button class="btn main" data-do="show" data-k="show">Lihat hasil</button>' : actsHTML(v)}</div>
+        <div class="waits">${v.phase === 'end' || expert() ? '' : waitsHTML(v)}</div>
+        <div class="acts">${v.phase === 'end' ? '<div class="say">Tangan selesai</div><button class="btn main" data-do="show" data-k="show">Lihat hasil</button>' : expert() ? expertHTML(v) : actsHTML(v)}</div>
         <div class="hand ${mine ? 'mine' : ''}">${shown().map((t, i) => `<button data-do="tile" data-i="${i}" data-k="h${i}" class="${i === sel ? 'sel' : ''} ${i === fresh ? 'new' : ''}">${TILE.svg(t)}</button>`).join('')}</div>
       </section></div>${v.phase === 'end' && !hideResult ? resultHTML(v) : ''}`;
   }
@@ -556,7 +620,7 @@
   function tick() {
     const el = document.getElementById('time'), left = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
     if (el) el.textContent = deadline ? `(${left} dtk)` : '';
-    if (left !== ticked && left > 0 && left <= 5 && P && P.v && P.v.opts.length) FX.play('tick');
+    if (left !== ticked && left > 0 && left <= 5 && P && P.v && P.v.opts.length && !(expert() && P.v.phase === 'claim')) FX.play('tick');
     ticked = left;
   }
   setInterval(tick, 500);
@@ -582,7 +646,7 @@
       code = typed; seated = false;
       join();
     },
-    solo() { if (!readName()) return; closePeer(); code = ''; newRoom(true); mode = 'host'; G.s = MJ.newMatch(1); sync(); },
+    solo() { if (!readName()) return; closePeer(); code = ''; newRoom(true); mode = 'host'; sync(); },
     cancel() { closePeer(); home(); },
     rules() { document.getElementById('rules').showModal(); },
     leave() {
@@ -593,7 +657,7 @@
       leave.sure = false;
       leave();
     },
-    start() { G.s = MJ.newMatch(G.opts.rounds); sync(); },
+    start() { G.s = MJ.newMatch(G.opts.rounds, !!G.opts.level); sync(); },
     next() { if (G.s.over) G.s.id = newId(); if (MJ.next(G.s)) sync(); },
     stats() { fillStats(); document.getElementById('stats').showModal(); },
     kick(i) {
@@ -616,6 +680,8 @@
     tile(i) { if (P.v.phase !== 'discard' || P.v.turn !== P.v.seat) return; if (sel === i) drop(); else { sel = i; render(); } },
     drop,
     opt(i) { play(P.v.opts[i]); },
+    ask,
+    unpick() { picking = null; render(); },
     hide() { hideResult = true; render(); },
     show() { clearTimeout(resultTimer); FX.clear(); hideResult = false; render(); }
   };
@@ -634,7 +700,11 @@
   window.addEventListener('hashchange', () => { fromLink(); if (mode === 'home') render(); });
   fromLink();
   document.addEventListener('change', e => {
-    if (mode === 'host' && G && !G.s && (e.target.id === 'rounds' || e.target.id === 'limit')) { G.opts[e.target.id] = +e.target.value; sync(); }
+    if (mode === 'host' && G && !G.s && ['rounds', 'limit', 'level'].includes(e.target.id)) {
+      G.opts[e.target.id] = +e.target.value;
+      if (e.target.id === 'level') store.set('localStorage', 'level', G.opts.level);
+      sync();
+    }
   });
 
   /* ---------- Lanjutkan setelah halaman dimuat ulang ---------- */

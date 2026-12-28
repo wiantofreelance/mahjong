@@ -9,6 +9,8 @@ Mahjong Hong Kong tanpa minimum faan untuk 1 sampai 4 orang. Kursi kosong diisi 
 3. Room master menekan **Mulai**. Halamannya harus tetap terbuka selama bermain.
 4. Kalau seseorang terputus, bot menggantikannya sampai ia masuk lagi dengan nama yang sama.
 
+Mode **Easy** memberi tahu saat pemain bisa mengambil buangan. Mode **Expert** tidak: semua tombol selalu ada, dan pemain harus sadar sendiri. Room master memilih mode di ruang tunggu.
+
 Riwayat dan leaderboard disimpan di browser setiap pemain dan digabung otomatis saat bertemu di room. Pakai nama yang sama setiap bermain. Main sendiri tidak dicatat.
 
 ## Memasang di GitHub Pages

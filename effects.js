@@ -65,6 +65,7 @@ const FX = (() => {
       [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => tone(f, { at: .15 + i * .13, len: i === 6 ? .9 : .2, vol: .2, type: 'square' }));
       for (let i = 0; i < 12; i++) hiss(3000 + Math.random() * 3000, { at: .9 + i * .1, len: .12, vol: .12 });
     },
+    mock: () => { [392, 370, 349].forEach((q, i) => tone(q, { at: i * .22, len: .2, vol: .15, type: 'sawtooth', to: q * .94 })); tone(330, { at: .66, len: .7, vol: .16, type: 'sawtooth', to: 220 }); },
     seri: () => [440, 392, 330].forEach((f, i) => tone(f, { at: i * .2, len: .35, vol: .13 }))
   };
   function play(name) {
@@ -122,8 +123,13 @@ const FX = (() => {
     show('win', `<div class="bits">${bits}</div>` + card('MAHJONG!', name, tiles), ms);
     play('win'); say('Mahjong!');
   }
+  // Ejekan mode Expert, hanya di layar pemain yang salah tekan.
+  function mock(text) {
+    show('mock', `<div class="joke">${TILE.chicken()}<p>${text}</p></div>`, 2600);
+    play('mock');
+  }
   return {
-    play, call, win, clear,
+    play, call, win, mock, clear,
     music(x) { on = x; },
     get mode() { return mode; },
     set mode(m) { mode = MODES.includes(m) ? m : 'musik'; if (mode === 'senyap' && 'speechSynthesis' in window) speechSynthesis.cancel(); },

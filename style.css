@@ -64,7 +64,9 @@ input,select{min-height:48px;padding:8px 14px;border-radius:10px;border:1px soli
 .pool{display:flex;flex-wrap:wrap;gap:2px;align-content:flex-start;max-width:calc(var(--w)*8 + 14px)}
 .p0{grid-area:d;justify-self:center}.p2{grid-area:a;justify-self:center;align-self:end}
 .p1{grid-area:b;align-self:center}.p3{grid-area:c;align-self:center;justify-self:end}
-.pool .hot{outline:3px solid var(--gold);border-radius:4px}
+.pool .hot{width:calc(var(--w)*1.7);margin:5px;outline:4px solid var(--gold);border-radius:7px;filter:drop-shadow(0 6px 8px #0009)}
+.pool .pop{animation:pop .35s cubic-bezier(.2,1.5,.5,1)}
+@keyframes pop{from{transform:scale(2.2);opacity:0}}
 .info{grid-area:i;text-align:center;align-self:center;line-height:1.2;font-size:14px;color:var(--soft)}
 .info strong{display:block;font:800 34px/1 "Baloo 2",sans-serif;color:var(--ivory)}
 .me{padding:8px 16px max(12px,env(safe-area-inset-bottom));display:grid;gap:8px}
@@ -75,6 +77,10 @@ input,select{min-height:48px;padding:8px 14px;border-radius:10px;border:1px soli
 .acts .say small{display:block;font-weight:400;color:var(--soft);font-size:14px}
 .acts .btn{display:inline-flex;align-items:center;gap:8px}
 .acts .btn .t{--w:20px}
+.asks{flex:1 1 100%;display:grid;grid-template-columns:1.45fr 1fr 1fr 1fr 1.2fr;gap:5px}
+.acts .asks .btn{justify-content:center;padding:6px 4px;white-space:nowrap}
+.asks .a0{background:var(--ivory);color:#1d2b3a}.asks .a0:hover{background:#fff}.asks .a4{background:var(--gold);color:#2b2005}.asks .a4:hover{background:#ffd668}
+.about{font-size:15px}
 .waits{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;color:var(--soft);min-height:36px}
 .waits span{display:flex;align-items:center;gap:4px;color:var(--ivory)}
 .waits .t{--w:24px}
@@ -103,6 +109,12 @@ input,select{min-height:48px;padding:8px 14px;border-radius:10px;border:1px soli
 #shout .by b{overflow-wrap:anywhere}
 #shout .by span{display:flex;flex-wrap:wrap;gap:2px;--w:clamp(24px,4vw,44px)}
 #shout .bits i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;animation:shout-fall var(--t) var(--d) linear backwards;opacity:0}
+#shout.mock{background:radial-gradient(#061d1ab3,#0000 70%)}
+#shout .joke{display:flex;align-items:center;gap:22px;max-width:min(92vw,560px);animation:shout-joke .5s}
+#shout .joke .chicken{width:clamp(96px,26vw,170px);flex:none}
+#shout .joke p{position:relative;margin:0;background:var(--ivory);color:#1d2b3a;border-radius:16px;padding:14px 18px;font:800 clamp(18px,5vw,26px)/1.2 "Baloo 2","Nunito Sans",sans-serif}
+#shout .joke p::before{content:"";position:absolute;right:100%;top:calc(50% - 10px);border:10px solid #0000;border-right-color:var(--ivory)}
+@keyframes shout-joke{0%{transform:scale(.4);opacity:0}40%{transform:rotate(-5deg) scale(1.05)}60%{transform:rotate(4deg)}80%{transform:rotate(-2deg)}}
 @keyframes shout-in{from{opacity:0}}
 @keyframes shout-spin{to{transform:rotate(360deg)}}
 @keyframes shout-slam{from{transform:rotate(9deg) scale(3);opacity:0}}
@@ -147,6 +159,7 @@ dialog ul{padding-left:20px}
   .me{padding:8px 8px max(10px,env(safe-area-inset-bottom))}
   .hand{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px 3px;padding-top:8px}
   .hand button.new{margin-left:0;box-shadow:0 0 0 2px var(--gold)}
+  .acts .asks .btn{padding:6px 2px;font-size:14px}
   .hand button.sel{transform:translateY(-8px)}
 }
 /* HP dalam posisi mendatar */
@@ -165,6 +178,7 @@ dialog ul{padding-left:20px}
   .me .hand{grid-column:1/-1;display:flex;gap:3px;padding-top:8px}.me .hand button{flex:0 1 48px}.hand button.new{margin-left:12px;box-shadow:none}
   .me .seat{flex-wrap:nowrap}.me .seat .who{flex:0 1 auto}.me .meld{--w:22px}
   .acts{min-height:44px;flex-wrap:nowrap;justify-content:flex-end}.acts .say{flex:0 1 auto;font-size:14px;line-height:1.2}.acts .say small{font-size:13px}.acts .btn{padding:4px 12px}
+  .acts>.btn{flex:none}.asks{flex:0 1 410px}.acts .asks .btn{padding:4px 6px;font-size:14px}
   .waits{flex-wrap:nowrap;overflow-x:auto;min-height:0;font-size:13px;white-space:nowrap}.waits .t{--w:20px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
