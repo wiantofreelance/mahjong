@@ -22,8 +22,9 @@ Riwayat dan leaderboard disimpan di browser setiap pemain dan digabung otomatis 
 
 - `engine.js`: aturan, faan, dan bot
 - `app.js`: tampilan, room, dan koneksi
+- `relay.js`: jalur cadangan untuk jaringan yang tidak bisa tersambung langsung
 - `records.js`: riwayat kemenangan dan leaderboard
 - `tiles.js`: gambar ubin
 - `test.js`: tes aturan, jalankan dengan `node test.js`
 
-Pemain terhubung langsung antarbrowser lewat [PeerJS](https://peerjs.com). Server umum PeerJS hanya dipakai untuk saling menemukan dan, bila perlu, meneruskan sambungan. Siapa pun yang tahu kodenya bisa masuk selama ada kursi kosong; room master bisa mengeluarkan orang di ruang tunggu.
+Pemain terhubung langsung antarbrowser lewat [PeerJS](https://peerjs.com). Server umum PeerJS dipakai untuk saling menemukan. Kalau jaringan seorang pemain tidak mengizinkan sambungan langsung, misalnya data seluler, pesannya lewat server MQTT umum (HiveMQ atau EMQX) dalam bentuk terenkripsi. Siapa pun yang tahu kodenya bisa masuk selama ada kursi kosong; room master bisa mengeluarkan orang di ruang tunggu.

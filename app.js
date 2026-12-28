@@ -29,6 +29,8 @@
   let G = null;           // keadaan lengkap, hanya di room master
   let P = null;           // paket terakhir yang ditampilkan
   let deadline = 0, sel = -1, hideResult = false;
+  let relay = null;       // jalur cadangan, hanya di room master
+  let route = store.get('sessionStorage', 'route') || 0;
   let peer = null, link = null, heard = 0, session = 0;
   let code = '';          // kode room yang sedang dipakai
   let typed = '';         // isi kolom kode di halaman depan
@@ -118,6 +120,11 @@
     const s = G.s;
     if (m.t === 'act' && s && m.step === s.step && MJ.act(s, seat, m.a)) sync();
   }
+  // Dikirim sedikit demi sedikit karena server cadangan membatasi ukuran pesan.
+  function sendHist(c) {
+    const list = REC.all();
+    for (let i = 0; i < list.length; i += 150) send(c, { t: 'hist', list: list.slice(i, i + 150) });
+  }
   function onConnection(c) {
     let seat = -1;
     c.seen = Date.now();
@@ -135,12 +142,16 @@
         if (old && old !== c) { send(old, { t: 'bye', msg: 'Kursi ini dibuka di tab lain.' }); setTimeout(() => old.close(), 500); }
         conns.set(seat, c);
         G.seats[seat] = { name, human: true, on: true, token: tok };
-        // Samakan catatan semua orang di room.
-        REC.merge(m.hist);
-        for (const x of conns.values()) send(x, { t: 'hist', list: REC.all() });
+        sendHist(c);
         toast(name + ' masuk');
         sync();
       } else if (conns.get(seat) !== c) return;
+      else if (m.t === 'hist') {
+        // Samakan catatan semua orang di room.
+        if (!REC.merge(m.list)) return;
+        for (const x of conns.values()) if (x !== c) send(x, { t: 'hist', list: m.list });
+        if (document.getElementById('stats').open) fillStats();
+      } else if (m.t === 'hi') send(c, packet(seat));
       else if (m.t === 'leave') { G.seats[seat] = botSeat(seat); conns.delete(seat); sync(); }
       else hostDo(seat, m);
     });
@@ -166,7 +177,9 @@
   function closePeer() {
     session++;
     if (peer) peer.destroy();
-    peer = link = null;
+    if (relay) relay.end();
+    if (link && link.end) link.end();
+    peer = link = relay = null;
     conns.clear();
   }
   function wait(msg) { status = msg; if (mode === 'wait' || mode === 'home') { mode = 'wait'; render(); } else toast(msg); }
@@ -189,6 +202,7 @@
       if (my !== session) return;
       mode = 'host'; status = '';
       if (!G) newRoom(false);
+      if (!relay && RELAY.available()) relay = RELAY.host(PREFIX + code, c => { if (my === session) onConnection(c); }, () => { if (my === session) sync(); });
       sync();
     });
     peer.on('connection', c => { if (my === session) onConnection(c); });
@@ -212,21 +226,31 @@
     setTimeout(() => my === session && fn(), 3000);
   }
   function reconnect(msg) { again(msg, join); }
+  // Jalur 0 langsung antarbrowser; berikutnya server cadangan. Kalau satu jalur macet, coba yang lain.
+  function nextRoute() {
+    route = RELAY.available() ? (route + 1) % (RELAY.routes + 1) : 0;
+    closePeer();
+    if (mode === 'guest') toast('Sambungan terputus, mencoba jalur lain…');
+    if (route) join();
+    else reconnect('Belum tersambung ke room master, mencoba lagi…');
+  }
   function join() {
     if (noPeer()) return;
     closePeer();
     const my = session;
-    if (mode !== 'guest') wait(`Masuk ke room ${code}…`);
-    peer = new Peer();
-    const slow = setTimeout(() => {
-      if (my === session) reconnect('Belum tersambung ke room master. Kalau terus begini, coba jaringan lain, misalnya hotspot.');
-    }, 15000);
-    peer.on('open', () => {
-      if (my !== session) return;
-      link = peer.connect(PREFIX + code, { reliable: true });
-      link.on('open', () => { heard = Date.now(); send(link, { t: 'join', name: myName, token, hist: REC.all() }); });
+    if (mode !== 'guest') wait(route ? `Masuk ke room ${code} lewat jalur cadangan…` : `Masuk ke room ${code}…`);
+    let ok = false;
+    const slow = setTimeout(() => { if (my === session && !ok) nextRoute(); }, route ? 14000 : 8000);
+    const attach = () => {
+      link.on('open', () => {
+        if (my !== session) return;
+        heard = Date.now();
+        send(link, { t: 'join', name: myName, token });
+        sendHist(link);
+      });
       link.on('data', m => {
         if (my !== session || !m) return;
+        ok = true;
         clearTimeout(slow);
         heard = Date.now();
         if (m.t === 'ping') send(link, { t: 'pong' });
@@ -235,15 +259,30 @@
         else if (m.t === 'sync') {
           mode = 'guest'; status = ''; seated = true;
           store.set('sessionStorage', 'guest', code);
+          store.set('sessionStorage', 'route', route);
           receive(m);
         }
       });
-      link.on('close', () => { clearTimeout(slow); if (my === session) reconnect('Sambungan terputus, mencoba lagi…'); });
+      link.on('close', () => {
+        clearTimeout(slow);
+        if (my !== session) return;
+        if (ok) reconnect('Sambungan terputus, mencoba lagi…'); else nextRoute();
+      });
+    };
+    if (route) {
+      link = RELAY.guest(PREFIX + code, route - 1, () => { if (my === session) send(link, { t: 'hi' }); });
+      return attach();
+    }
+    peer = new Peer();
+    peer.on('open', () => {
+      if (my !== session) return;
+      link = peer.connect(PREFIX + code, { reliable: true });
+      attach();
     });
     peer.on('error', e => {
-      if (my !== session) return;
+      if (my !== session || ok) return;
       clearTimeout(slow);
-      if (e.type !== 'peer-unavailable') reconnect('Server room belum bisa dihubungi, mencoba lagi…');
+      if (e.type !== 'peer-unavailable') nextRoute();
       else if (seated) reconnect('Menunggu room master kembali…');
       else { closePeer(); home(`Room ${code} tidak ditemukan. Periksa lagi kodenya.`); }
     });
@@ -258,8 +297,9 @@
   function leave() {
     if (mode === 'guest') send(link, { t: 'leave' });
     for (const c of conns.values()) send(c, { t: 'bye', msg: 'Room master menutup room.' });
-    const p = peer; peer = null; conns.clear(); session++;
-    if (p) setTimeout(() => p.destroy(), 600); // beri waktu agar pesan terakhir terkirim
+    const p = peer, r = relay, l = link;
+    peer = relay = link = null; conns.clear(); session++;
+    setTimeout(() => { if (p) p.destroy(); if (r) r.end(); if (l && l.end) l.end(); }, 800); // beri waktu agar pesan terakhir terkirim
     home();
   }
 
@@ -503,7 +543,7 @@
     join() {
       if (!readName()) return;
       if (!isCode(typed)) { status = 'Kode room terdiri dari 5 angka.'; render(); return document.getElementById('code').focus(); }
-      code = typed; seated = false;
+      code = typed; seated = false; route = 0;
       join();
     },
     solo() { if (!readName()) return; closePeer(); code = ''; newRoom(true); mode = 'host'; G.s = MJ.newMatch(1); sync(); },
