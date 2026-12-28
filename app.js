@@ -111,7 +111,7 @@
       const step = s.step;
       for (const i of MJ.pending(s)) if (s.step === step) MJ.act(s, i, MJ.autoAction(s, i));
       sync();
-    }, Math.max(0, hostDeadline - Date.now()) + 300);
+    }, Math.max(0, hostDeadline - Date.now()) + (s.expert ? 900 : 300)); // kelonggaran untuk sambungan yang lambat
   }
   function hostDo(seat, m) {
     const s = G.s;
@@ -365,6 +365,7 @@
     const d = drag;
     drag = null;
     if (!d.on) return;
+    pressAt = 0;
     skipClick = true; setTimeout(() => (skipClick = false), 50);
     const now = P && P.v ? shown() : [];
     // Tangan boleh bertambah ubin baru selama menggeser. Kalau berubah selain itu, batalkan geseran.
@@ -417,18 +418,22 @@
     deadline = p.left ? Date.now() + p.left : 0;
     const who = i => (i === p.me ? 'Anda' : p.seats[i].name), total = x => x.discards.reduce((n, d) => n + d.length, 0);
     let called = false;
+    const claim = old && old.phase === 'claim' ? old.said && old.said !== 'pass' ? old.said
+      : !old.said && !expert() && (old.opts.find(o => o.a === 'pung' || o.a === 'chow') || {}).a : null;
+    const beaten = (i, by) => { if (claim && i !== p.me) toast(`${{ chow: 'Chow', pung: 'Pong', kong: 'Kong', win: 'Menang' }[claim]} Anda didahului: ${by} ${p.seats[i].name}`); };
     if (!v || v.phase !== 'end') clearTimeout(resultTimer);
     if (old && v && old.step !== v.step && old.handNo === v.handNo) {
       for (let i = 0; i < 4; i++) {
         const a = old.melds[i], b = v.melds[i];
         const m = b.find((x, j) => !a[j] || a[j].k !== x.k);
-        if (m) { called = true; FX.call({ chow: 'chow', pung: 'pong', kong: 'kong' }[m.k], who(i), meldTiles(m)); }
+        if (m) { called = true; beaten(i, { chow: 'chow', pung: 'pong', kong: 'kong' }[m.k]); FX.call({ chow: 'chow', pung: 'pong', kong: 'kong' }[m.k], who(i), meldTiles(m)); }
       }
       if (v.phase === 'end') {
         const r = v.result;
         if (r.winner === null) FX.play('seri');
         else {
           // Efek menang dulu, baru papan hasil.
+          beaten(r.winner, 'kemenangan');
           FX.win(who(r.winner), r.hand, 3600);
           hideResult = true;
           resultTimer = setTimeout(() => { hideResult = false; render(); }, 3400);
@@ -445,10 +450,27 @@
   }
 
   /* ---------- Tampilan ---------- */
+  let pressAt = 0, stale = false, shownStep = -1, releaseTimer;
+  const release = () => { pressAt = 0; if (stale) render(); };
+  document.addEventListener('pointerdown', e => { clearTimeout(releaseTimer); if (e.target.closest('[data-do]')) pressAt = Date.now(); }, true);
+  // Klik datang sedikit setelah jari diangkat.
+  document.addEventListener('pointerup', () => { if (pressAt) releaseTimer = setTimeout(release, 120); }, true);
+  document.addEventListener('pointercancel', release, true);
+  // Tombol yang ditekan milik keadaan yang sudah lewat?
+  function late() {
+    if (P && P.v && shownStep === P.v.step) return false;
+    toast('Telat sedikit, permainan sudah lanjut');
+    render();
+    return true;
+  }
   function render() {
     FX.music(!!(P && P.v && P.v.phase !== 'end' && (mode === 'host' || mode === 'guest')));
+    // Jangan ganti tombol yang sedang ditekan, karena tekanannya akan hilang. Gambar ulang setelah dilepas.
+    if (Date.now() - pressAt < 1500) { stale = true; return; }
+    stale = false;
     if (drag && drag.on) return; // tunggu sampai ubin dilepas
     const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
+    shownStep = P && P.v ? P.v.step : -1;
     app.innerHTML = (mode === 'host' || mode === 'guest') && P ? (P.v ? tableHTML() : lobbyHTML()) : homeHTML();
     if (key) { const el = app.querySelector(`[data-k="${key}"]`); if (el) el.focus({ preventScroll: true }); }
     tick();
@@ -519,12 +541,14 @@
     let say = '', sub = '';
     if (mine) { say = 'Giliran Anda'; sub = sel < 0 ? 'Ketuk ubin, atau seret ke meja untuk membuang' : TILE.name(shown()[sel]) + ': ketuk lagi untuk membuang'; }
     else if (v.phase === 'claim' && v.opts.length) { say = v.last.rob ? 'Rebut kong ini?' : `Ambil ${TILE.name(v.last.t)}?`; sub = 'Dari ' + esc(P.seats[v.last.from].name); }
-    else if (v.phase === 'claim') say = 'Menunggu pemain lain';
+    else if (v.phase === 'claim') say = waiting(v);
     else if (v.phase === 'discard') say = `Giliran ${esc(P.seats[v.turn].name)}`;
     return `<div class="say">${say} <span id="time"></span><small>${sub}</small></div>${btns}${mine ? `<button class="btn main" data-do="drop" data-k="drop" ${sel < 0 ? 'disabled' : ''}>Buang</button>` : ''}`;
   }
   /* ---------- Mode Expert ---------- */
   const ASK = ['pass', 'chow', 'pung', 'kong', 'win'];
+  const SAID = { chow: 'Chow dicatat, pong pemain lain didahulukan', pung: 'Pong dicatat, menunggu pemain lain', kong: 'Kong dicatat, menunggu pemain lain', win: 'Menang dicatat, menunggu pemain lain' };
+  const waiting = v => SAID[v.said] || 'Menunggu pemain lain';
   const iDraw = v => v.phase === 'claim' && !v.last.rob && (v.last.from + 1) % 4 === v.seat;
   const MOCK = {
     chow: ['Chow dari mana? Itu ubin apa coba, dilihat dulu!', 'Mau chow? Mimpi dulu sana!', 'Tidak bisa chow! Hitung 1, 2, 3 dulu yang benar.', 'Petok petok! Belum nyambung itu ubinnya.'],
@@ -549,15 +573,16 @@
     else if (v.phase === 'claim') {
       const who = v.last.from === v.seat ? 'Anda' : esc(P.seats[v.last.from].name);
       say = `${who} ${v.last.rob ? 'mau kong' : 'membuang'} ${TILE.name(v.last.t)}`;
-      sub = !open ? 'Menunggu pemain lain' : iDraw(v) ? 'Giliran Anda mengambil ubin' : v.last.rob ? 'Diam saja, atau rebut?' : 'Mau direbut?';
+      sub = !open ? waiting(v) : iDraw(v) ? 'Giliran Anda mengambil ubin' : v.last.rob ? 'Diam saja, atau rebut?' : 'Mau direbut?';
     }
     const label = [open && !iDraw(v) ? 'Lewati' : 'Ambil ubin', 'Chow', 'Pong', 'Kong', 'Menang'];
     return `<div class="say">${say} <span id="time"></span><small>${sub}</small></div>${mine ? `<button class="btn main" data-do="drop" data-k="drop" ${sel < 0 ? 'disabled' : ''}>Buang</button>` : ''}
       <div class="asks">${label.map((t, i) => `<button class="btn a${i}" data-do="ask" data-i="${i}" data-k="ask${i}">${t}</button>`).join('')}</div>`;
   }
   function ask(i) {
+    if (late()) return;
     const v = P.v, k = ASK[i], open = v.phase === 'claim' && v.opts.length > 0, mine = myTurn();
-    if (!open && !mine) return v.phase === 'claim' ? toast('Menunggu pemain lain') : mock('early');
+    if (!open && !mine) return v.phase === 'claim' ? toast(waiting(v)) : mock('early');
     if (k === 'pass') return open ? play({ a: 'pass' }) : mock('again');
     const list = v.opts.filter(o => o.a === k);
     if (list.length === 1) return play(list[0]);
@@ -620,6 +645,7 @@
   function tick() {
     const el = document.getElementById('time'), left = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
     if (el) el.textContent = deadline ? `(${left} dtk)` : '';
+    if (stale && Date.now() - pressAt >= 1500) render();
     if (left !== ticked && left > 0 && left <= 5 && P && P.v && P.v.opts.length && !(expert() && P.v.phase === 'claim')) FX.play('tick');
     ticked = left;
   }
@@ -677,9 +703,9 @@
       render(); FX.play('turn');
     },
     sort() { manual = null; sel = -1; render(); },
-    tile(i) { if (P.v.phase !== 'discard' || P.v.turn !== P.v.seat) return; if (sel === i) drop(); else { sel = i; render(); } },
+    tile(i) { if (shownStep !== P.v.step) return render(); if (P.v.phase !== 'discard' || P.v.turn !== P.v.seat) return; if (sel === i) drop(); else { sel = i; render(); } },
     drop,
-    opt(i) { play(P.v.opts[i]); },
+    opt(i) { if (!late() && P.v.opts[i]) play(P.v.opts[i]); },
     ask,
     unpick() { picking = null; render(); },
     hide() { hideResult = true; render(); },
@@ -688,7 +714,9 @@
   document.addEventListener('click', e => {
     if (skipClick) { skipClick = false; return; }
     const b = e.target.closest('[data-do]');
+    pressAt = 0;
     if (b && !b.disabled) DO[b.dataset.do](+b.dataset.i);
+    if (stale) render();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'code') DO.join(); });
   document.addEventListener('input', e => {

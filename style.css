@@ -15,7 +15,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .btn.win{background:var(--gold);color:#2b2005}
 .btn.ghost{background:none;border:1px solid var(--line)}
 .btn:disabled{opacity:.45;cursor:default}
-#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--ivory);color:#1d2b3a;font-weight:800;padding:8px 18px;border-radius:10px;z-index:20;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--ivory);color:#1d2b3a;font-weight:800;padding:8px 18px;border-radius:10px;z-index:40;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 
 /* Halaman depan dan ruang tunggu */

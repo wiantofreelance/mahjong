@@ -241,7 +241,7 @@
     if (!s.wall.length) return finish(s, null);
     const t = fromKong ? s.wall.shift() : s.wall.pop();
     s.hands[seat].push(t);
-    Object.assign(s, { drawn: t, turn: seat, phase: 'discard', kongDraw: fromKong, claims: {}, resp: {} });
+    Object.assign(s, { drawn: t, turn: seat, phase: 'discard', kongDraw: fromKong, claims: {}, resp: {}, got: null });
     s.step++;
   }
   function options(s, seat) {
@@ -259,6 +259,7 @@
         }
       }
     }
+    else if (s.got && isWin(h)) o.push({ a: 'win' });
     for (const t of new Set(h)) o.push({ a: 'discard', t });
     return o;
   }
@@ -333,7 +334,7 @@
       s.melds[who].push({ k: o.a, t, from, closed: false });
     }
     if (o.a === 'kong') return draw(s, who, true);
-    Object.assign(s, { turn: who, phase: 'discard', drawn: null, kongDraw: false, claims: {}, resp: {} });
+    Object.assign(s, { turn: who, phase: 'discard', drawn: null, kongDraw: false, claims: {}, resp: {}, got: { t, from } });
     s.step++;
   }
   function finish(s, winner) {
@@ -341,22 +342,24 @@
     let stays = true;
     if (winner === null) s.result = { winner: null };
     else {
-      const self = s.phase === 'discard';
-      const tile = self ? s.drawn : s.last.t;
-      const hand = self ? s.hands[winner].slice() : s.hands[winner].concat(tile);
+      // late: ubin buangan sudah diambil dengan chow atau pong, dan tangannya ternyata sudah jadi. Pembuang tetap yang membayar.
+      const late = s.phase === 'discard' && s.drawn === null, self = s.phase === 'discard' && !late;
+      const src = late ? s.got : s.last, rob = !self && !late && s.last.rob;
+      const tile = self ? s.drawn : src.t;
+      const hand = self || late ? s.hands[winner].slice() : s.hands[winner].concat(tile);
       const sc = score({
-        hand, melds: s.melds[winner], self, kongDraw: self && s.kongDraw, rob: !self && s.last.rob,
+        hand, melds: s.melds[winner], self, kongDraw: self && s.kongDraw, rob,
         lastTile: !s.wall.length, seatWind: (winner - s.dealer + 4) % 4, roundWind: s.round
       });
       const base = basePoints(sc.faan);
       for (let i = 0; i < 4; i++) {
         if (i === winner) continue;
-        const p = self || i === s.last.from ? base * 2 : base;
+        const p = self || i === src.from ? base * 2 : base;
         pay[i] -= p; pay[winner] += p;
       }
-      if (!self && !s.last.rob) s.discards[s.last.from].pop();
+      if (!self && !late && !rob) s.discards[s.last.from].pop();
       stays = winner === s.dealer;
-      s.result = { winner, from: self ? null : s.last.from, tile, hand: sortTiles(hand), melds: s.melds[winner], faan: sc.faan, items: sc.items };
+      s.result = { winner, from: self ? null : src.from, tile, hand: sortTiles(hand), melds: s.melds[winner], faan: sc.faan, items: sc.items };
     }
     s.result.pay = pay;
     s.result.stays = stays;
@@ -387,7 +390,7 @@
       removeTiles(s.hands[seat], [o.t]);
       sortTiles(s.hands[seat]);
       s.discards[seat].push(o.t);
-      s.drawn = null;
+      s.drawn = s.got = null;
       openClaims(s, o.t, seat, false);
     } else if (o.kind === 'closed') {
       removeTiles(s.hands[seat], [o.t, o.t, o.t, o.t]);
@@ -411,7 +414,7 @@
     return {
       seat, hand: s.hands[seat].slice(), counts: s.hands.map(h => h.length), melds: s.melds, discards: s.discards,
       wall: s.wall.length, phase: s.phase, turn: s.turn, drawn: s.turn === seat && s.phase === 'discard' ? s.drawn : null,
-      last: s.last, opts: options(s, seat), dealer: s.dealer, round: s.round, rounds: s.rounds, handNo: s.handNo,
+      last: s.last, opts: options(s, seat), said: s.phase === 'claim' && s.resp[seat] ? s.resp[seat].a : null, dealer: s.dealer, round: s.round, rounds: s.rounds, handNo: s.handNo,
       scores: s.scores, result: s.result, over: !!s.over, step: s.step
     };
   }
