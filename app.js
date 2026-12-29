@@ -149,6 +149,7 @@
         for (const x of conns.values()) if (x !== c) send(x, { t: 'hist', list: m.list });
         if (document.getElementById('stats').open) fillStats();
       } else if (m.t === 'hi') send(c, packet(seat));
+      else if (m.t === 'chat') hostChat(seat, m);
       else if (m.t === 'leave') { G.seats[seat] = botSeat(seat); conns.delete(seat); sync(); }
       else hostDo(seat, m);
     });
@@ -261,6 +262,7 @@
         heard = Date.now();
         if (m.t === 'ping') send(c, { t: 'pong' });
         else if (m.t === 'hist') { if (REC.merge(m.list) && document.getElementById('stats').open) fillStats(); }
+        else if (m.t === 'chat') hear(m);
         else if (m.t === 'bye') { closePeer(); home(m.msg); }
         else if (m.t === 'sync') {
           mode = 'guest'; status = ''; seated = true;
@@ -307,7 +309,7 @@
   }
   function home(msg = '') {
     clearTimeout(botTimer); clearTimeout(limitTimer); clearTimeout(resultTimer);
-    FX.clear();
+    FX.clear(); endChat();
     G = P = null; mode = 'home'; status = msg; seated = false; lastStep = -1; hostDeadline = 0;
     store.set('sessionStorage', 'room', null);
     store.set('sessionStorage', 'guest', null);
@@ -321,6 +323,83 @@
     setTimeout(() => { if (p) p.destroy(); if (r) r.end(); if (l && l.end) l.end(); }, 800); // beri waktu agar pesan terakhir terkirim
     home();
   }
+
+  /* ---------- Chat ---------- */
+  // [tulisan di tombol, ucapan untuk suara Hong Kong]
+  const QUICK = [
+    ['U can play or not?', '喂！You can play or not 㗎？'],
+    ['Faster lah!', '快啲啦！Faster 啦！'],
+    ['Walao eh, why like that?', '哇佬誒！Why like that 㗎？'],
+    ['Wah, so lucky ah!', '嘩！So lucky 呀！'],
+    ['Thank you, boss!', '多謝老細！Thank you, boss！']
+  ];
+  const CHAT_MAX = 120;
+  const chatBox = document.getElementById('chat'), chatLog = document.getElementById('chatLog'), chatText = document.getElementById('chatText'), bubbles = document.getElementById('bubbles');
+  document.getElementById('quick').innerHTML = QUICK.map(([t], i) => `<button class="btn" data-do="quick" data-i="${i}">${esc(t)}</button>`).join('');
+  let unread = 0, chatAt = 0;
+  const chatTimes = [[], [], [], []]; // batas kiriman per kursi, dijaga room master
+  const chatLabel = () => 'Chat' + (unread ? ` (${unread})` : '');
+  const chatBtn = k => `<button class="btn ghost chat ${unread ? 'unread' : ''}" data-do="chat" data-k="${k}">${chatLabel()}</button>`;
+  // Perbarui tombolnya saja, tanpa menggambar ulang meja.
+  function markChat() {
+    for (const b of app.querySelectorAll('[data-do="chat"]')) { b.textContent = chatLabel(); b.classList.toggle('unread', unread > 0); }
+  }
+  function openChat(on) {
+    chatBox.hidden = !on;
+    if (on) { unread = 0; markChat(); bubbles.innerHTML = ''; chatLog.scrollTop = chatLog.scrollHeight; }
+  }
+  function endChat() { openChat(false); unread = 0; chatLog.innerHTML = bubbles.innerHTML = ''; chatText.value = ''; }
+  function hostChat(seat, m) {
+    const now = Date.now(), recent = chatTimes[seat] = chatTimes[seat].filter(t => now - t < 5000);
+    const q = Number.isInteger(m.q) && QUICK[m.q] ? m.q : -1, text = q < 0 ? String(m.text || '').trim().slice(0, CHAT_MAX) : '';
+    if ((q < 0 && !text) || recent.length >= 5) return;
+    recent.push(now);
+    const msg = { t: 'chat', from: seat, name: G.seats[seat].name, q, text };
+    for (const c of conns.values()) send(c, msg);
+    hear(msg);
+  }
+  function sendChat(m) {
+    if (Date.now() - chatAt < 1200) { toast('Sabar, jangan spam'); return false; }
+    if (mode === 'guest' && !(link && link.open)) { toast('Belum tersambung, coba lagi sebentar'); return false; }
+    chatAt = Date.now();
+    if (mode === 'host') hostChat(0, m); else send(link, { t: 'chat', ...m });
+    return true;
+  }
+  function hear(m) {
+    if (!P) return;
+    const quick = QUICK[m.q], text = quick ? quick[0] : String(m.text || '').slice(0, CHAT_MAX), mine = m.from === P.me;
+    if (!text) return;
+    const li = document.createElement('li'), who = document.createElement('b');
+    who.textContent = mine ? 'Anda' : String(m.name || 'Teman').slice(0, 14);
+    li.append(who, ' ' + text);
+    if (mine) li.className = 'mine';
+    chatLog.append(li);
+    while (chatLog.children.length > 60) chatLog.firstChild.remove();
+    chatLog.scrollTop = chatLog.scrollHeight;
+    if (chatBox.hidden) { if (!mine) { unread++; markChat(); } bubble(m.from, who.textContent, text); }
+    if (quick) FX.chat(quick[0], quick[1]); else if (!mine) FX.play('chat');
+  }
+  // Balon di dekat kursi pengirim. Di ruang tunggu belum ada kursi di meja, jadi memakai pesan biasa.
+  function bubble(seat, name, text) {
+    const rel = (seat - P.me + 4) % 4, at = app.querySelector('.table .seat.s' + rel);
+    if (!at) return toast(`${name}: ${text}`);
+    const old = bubbles.querySelector(`[data-seat="${seat}"]`);
+    if (old) old.remove();
+    const el = document.createElement('div'), who = document.createElement('b');
+    el.dataset.seat = seat; who.textContent = name;
+    el.append(who, text);
+    bubbles.append(el);
+    const r = at.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + (rel ? (r.width - w) / 2 : 0))) + 'px';
+    el.style.top = Math.max(8, Math.min(innerHeight - h - 8, rel ? r.bottom + 6 : r.top - h - 6)) + 'px';
+    setTimeout(() => el.remove(), 4500);
+  }
+  document.getElementById('chatForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const text = chatText.value.trim();
+    if (text && sendChat({ text })) chatText.value = '';
+  });
+  chatBox.addEventListener('keydown', e => { if (e.key === 'Escape') openChat(false); });
 
   /* ---------- Susunan ubin di tangan ---------- */
   // null berarti otomatis. Setelah digeser, isinya urutan ubin buatan pemain; hanya ada di browser ini.
@@ -505,6 +584,7 @@
       <div class="row">${pick('rounds', 'Panjang permainan', P.opts.rounds, [[1, '1 ronde'], [2, '2 ronde'], [4, '4 ronde']])}
         ${pick('limit', 'Batas waktu giliran', P.opts.limit, [[15, '15 detik'], [30, '30 detik'], [60, '60 detik'], [0, 'Tanpa batas']])}</div>
       <div class="row">${host ? `<button class="btn main" data-do="start" data-k="start">Mulai${P.solo ? '' : `: ${n} orang, ${4 - n} bot`}</button>${P.solo ? '' : '<button class="btn" data-do="copy" data-k="copy">Salin undangan</button>'}` : ''}
+        ${P.solo ? '' : chatBtn('chat')}
         <button class="btn ghost" data-do="stats" data-k="stats">Leaderboard</button>
         <button class="btn ghost" data-do="leave" data-k="leave">Keluar</button></div></section></div>`;
   }
@@ -520,7 +600,7 @@
     return `<div class="seat s${rel} ${now ? 'now' : ''}"><div class="who"><span class="wind cjk ${w ? '' : 'dealer'}" title="${WINDS[w]}${w ? '' : ', bandar'}">${WIND_CJK[w]}</span>
       <span><b>${esc(s.name)}</b><small>${v.scores[i]} poin${note}</small></span></div>
       ${rel ? `<div class="backs" aria-label="${v.counts[i]} ubin di tangan">${TILE.svg(-1).repeat(v.counts[i])}</div>` : manual && v.phase !== 'end' ? '<button class="btn ghost" data-do="sort" data-k="sort">Urutkan</button>' : ''}
-      <div class="melds">${v.melds[i].map(meldHTML).join('')}</div></div>`;
+      ${rel ? '' : chatBtn('chat')}<div class="melds">${v.melds[i].map(meldHTML).join('')}</div></div>`;
   }
   function waitsHTML(v) {
     let h = shown();
@@ -629,7 +709,7 @@
       <table><tbody>${order.map(i => `<tr><td>${nm(i)}</td><td>${r.pay[i] > 0 ? '+' : ''}${r.pay[i]}</td><td>${v.scores[i]} poin</td></tr>`).join('')}</tbody></table>
       ${v.over ? `<p><b>Permainan selesai. Skor tertinggi: ${order.filter(i => v.scores[i] === v.scores[order[0]]).map(nm).join(', ')}.</b></p>` : ''}
       <div class="row">${mode === 'host' ? `<button class="btn main" data-do="next" data-k="next">${v.over ? 'Main lagi dari awal' : 'Tangan berikutnya'}</button>` : `<p>Menunggu ${nm(0)} melanjutkan.</p>`}
-        <button class="btn ghost" data-do="stats" data-k="stats2">Leaderboard</button><button class="btn ghost" data-do="hide" data-k="hide">Lihat meja</button></div></div></div>`;
+        <button class="btn ghost" data-do="stats" data-k="stats2">Leaderboard</button>${chatBtn('chat2')}<button class="btn ghost" data-do="hide" data-k="hide">Lihat meja</button></div></div></div>`;
   }
   function fillStats() {
     const list = REC.all(), top = REC.leaderboard(list), wins = list.filter(r => r.win >= 0).slice(-50).reverse();
@@ -702,6 +782,9 @@
       toast({ musik: 'Musik dan efek suara menyala', efek: 'Efek suara saja', senyap: 'Semua suara mati' }[FX.mode]);
       render(); FX.play('turn');
     },
+    chat() { openChat(chatBox.hidden); },
+    closeChat() { openChat(false); },
+    quick(i) { if (sendChat({ q: i })) openChat(false); },
     sort() { manual = null; sel = -1; render(); },
     tile(i) { if (shownStep !== P.v.step) return render(); if (P.v.phase !== 'discard' || P.v.turn !== P.v.seat) return; if (sel === i) drop(); else { sel = i; render(); } },
     drop,

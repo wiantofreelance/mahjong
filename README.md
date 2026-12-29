@@ -11,6 +11,8 @@ Mahjong Hong Kong tanpa minimum faan untuk 1 sampai 4 orang. Kursi kosong diisi 
 
 Mode **Easy** memberi tahu saat pemain bisa mengambil buangan. Mode **Expert** tidak: semua tombol selalu ada, dan pemain harus sadar sendiri. Room master memilih mode di ruang tunggu.
 
+Tombol **Chat** berisi lima quick chat yang diucapkan dengan suara Hong Kong (kalau suaranya ada di perangkat) dan kolom untuk menulis pesan.
+
 Riwayat dan leaderboard disimpan di browser setiap pemain dan digabung otomatis saat bertemu di room. Pakai nama yang sama setiap bermain. Main sendiri tidak dicatat.
 
 ## Memasang di GitHub Pages

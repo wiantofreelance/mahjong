@@ -121,6 +121,18 @@ input,select{min-height:48px;padding:8px 14px;border-radius:10px;border:1px soli
 @keyframes shout-up{from{transform:translateY(60px);opacity:0}}
 @keyframes shout-fall{from{transform:none;opacity:1}to{transform:translate(var(--x),105vh) rotate(var(--r));opacity:1}}
 
+/* Chat: di atas, supaya ubin di tangan tetap terlihat dan tidak tertutup keyboard HP */
+#chat{position:fixed;z-index:20;top:60px;right:16px;width:min(380px,calc(100vw - 16px));max-height:min(520px,calc(100dvh - 76px));display:flex;flex-direction:column;gap:10px;background:var(--deep);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:0 12px 32px #000a}
+#chat header{display:flex;align-items:center;justify-content:space-between}#chat h2{font-size:22px}
+#chatLog{list-style:none;margin:0;padding:0;overflow-y:auto;flex:0 1 auto;display:grid;gap:4px;overflow-wrap:anywhere;line-height:1.35}
+#chatLog b{color:var(--gold)}#chatLog .mine b{color:var(--soft)}
+#quick{display:flex;flex-wrap:wrap;gap:6px}#quick .btn{flex:1 1 auto;padding:6px 12px}
+#chatForm{display:flex;gap:8px}#chatForm input{flex:1}
+.btn.unread{background:var(--gold);color:#2b2005;border-color:var(--gold)}
+#bubbles{position:fixed;inset:0;z-index:25;pointer-events:none}
+#bubbles div{position:absolute;width:max-content;max-width:min(260px,60vw);background:var(--ivory);color:#1d2b3a;border-radius:14px;padding:6px 14px;font-weight:800;line-height:1.25;overflow-wrap:anywhere;box-shadow:0 6px 16px #0008;animation:pop .25s}
+#bubbles b{display:block;font-size:13px;font-weight:600;color:#4c5a68}
+
 /* Hasil */
 .over{position:fixed;inset:0;background:#061d1acc;display:grid;place-items:center;padding:16px;z-index:10;overflow:auto}
 .card{background:var(--ivory);color:#1d2b3a;border-radius:18px;padding:clamp(18px,3vw,32px);width:min(680px,100%);display:grid;gap:14px}
@@ -161,6 +173,7 @@ dialog ul{padding-left:20px}
   .hand button.new{margin-left:0;box-shadow:0 0 0 2px var(--gold)}
   .acts .asks .btn{padding:6px 2px;font-size:14px}
   .hand button.sel{transform:translateY(-8px)}
+  #chat{top:52px;right:8px}.me .seat .chat{padding:6px 12px}
 }
 /* HP dalam posisi mendatar */
 @media(max-height:500px) and (min-width:560px){
@@ -179,6 +192,7 @@ dialog ul{padding-left:20px}
   .me .seat{flex-wrap:nowrap}.me .seat .who{flex:0 1 auto}.me .meld{--w:22px}
   .acts{min-height:44px;flex-wrap:nowrap;justify-content:flex-end}.acts .say{flex:0 1 auto;font-size:14px;line-height:1.2}.acts .say small{font-size:13px}.acts .btn{padding:4px 12px}
   .acts>.btn{flex:none}.asks{flex:0 1 410px}.acts .asks .btn{padding:4px 6px;font-size:14px}
+  #chat{top:4px;right:8px;width:min(520px,calc(100vw - 16px));max-height:calc(100dvh - 84px);gap:6px;padding:8px}#chatLog{min-height:24px}#quick .btn{padding:4px 10px;font-size:14px}.me .seat .chat{padding:4px 10px}
   .waits{flex-wrap:nowrap;overflow-x:auto;min-height:0;font-size:13px;white-space:nowrap}.waits .t{--w:20px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

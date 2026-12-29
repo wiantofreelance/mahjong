@@ -19,7 +19,14 @@ const FX = (() => {
     } catch { return false; }
   }
   // Browser baru mengizinkan suara setelah layar disentuh.
-  for (const e of ['pointerup', 'keydown']) document.addEventListener(e, () => { touched = true; ready(); }, true);
+  // iPhone juga baru mengizinkan suara bicara setelah satu ucapan dimulai oleh sentuhan.
+  let voiceOpen = false;
+  for (const e of ['pointerup', 'keydown']) document.addEventListener(e, () => {
+    touched = true; ready();
+    if (voiceOpen || !('speechSynthesis' in window)) return;
+    voiceOpen = true;
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* tidak ada suara bicara */ }
+  }, true);
 
   function env(vol, at, len) {
     const g = ctx.createGain();
@@ -66,6 +73,7 @@ const FX = (() => {
       for (let i = 0; i < 12; i++) hiss(3000 + Math.random() * 3000, { at: .9 + i * .1, len: .12, vol: .12 });
     },
     mock: () => { [392, 370, 349].forEach((q, i) => tone(q, { at: i * .22, len: .2, vol: .15, type: 'sawtooth', to: q * .94 })); tone(330, { at: .66, len: .7, vol: .16, type: 'sawtooth', to: 220 }); },
+    chat: () => { tone(660, { len: .09, vol: .12 }); tone(880, { at: .08, len: .14, vol: .12 }); },
     seri: () => [440, 392, 330].forEach((f, i) => tone(f, { at: i * .2, len: .35, vol: .13 }))
   };
   function play(name) {
@@ -83,6 +91,26 @@ const FX = (() => {
       speechSynthesis.speak(u);
     } catch { /* tidak ada suara bicara */ }
   }
+
+  // Quick chat. Cari suara Hong Kong di perangkat, lalu suara Mandarin, lalu Inggris.
+  function voiceFor() {
+    const all = speechSynthesis.getVoices(), find = re => all.find(v => re.test(v.lang) || re.test(v.name));
+    const hk = find(/^yue|^zh[-_](hant[-_])?hk|cantonese|粵語|粤语/i) || find(/^zh[-_](hant[-_])?tw/i) || find(/^(zh|cmn)/i);
+    return { hk, en: find(/^en[-_](hk|sg|my)/i) || find(/^en/i), none: !all.length };
+  }
+  function chat(text, hkText) {
+    if (mode === 'senyap' || !touched || !('speechSynthesis' in window)) return;
+    try {
+      if (speechSynthesis.pending) speechSynthesis.cancel(); // jangan menumpuk antrean
+      const { hk, en, none } = voiceFor(), chinese = hk || none, voice = hk || en;
+      const u = new SpeechSynthesisUtterance(chinese ? hkText : text.replace(/^U /, 'You '));
+      if (voice) u.voice = voice;
+      u.lang = voice ? voice.lang.replace('_', '-') : 'zh-HK';
+      u.rate = 1.05; u.pitch = 1.1;
+      speechSynthesis.speak(u);
+    } catch { /* tidak ada suara bicara */ }
+  }
+  if ('speechSynthesis' in window) speechSynthesis.getVoices(); // daftar suara dimuat di latar belakang
 
   // Musik latar pelan: petikan acak pada tangga nada pentatonik.
   const SCALE = [294, 330, 392, 440, 494, 587, 659, 784];
@@ -129,7 +157,7 @@ const FX = (() => {
     play('mock');
   }
   return {
-    play, call, win, mock, clear,
+    play, call, win, mock, chat, clear,
     music(x) { on = x; },
     get mode() { return mode; },
     set mode(m) { mode = MODES.includes(m) ? m : 'musik'; if (mode === 'senyap' && 'speechSynthesis' in window) speechSynthesis.cancel(); },

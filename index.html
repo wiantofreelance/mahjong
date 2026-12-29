@@ -10,12 +10,19 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito+Sans:wght@400;600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div id="defs" hidden></div>
 <main id="app"></main>
 <div id="shout" role="status"></div>
+<div id="bubbles" aria-hidden="true"></div>
+<section id="chat" aria-label="Chat" hidden>
+  <header><h2>Chat</h2><button class="btn ghost" data-do="closeChat">Tutup</button></header>
+  <ol id="chatLog" role="log" aria-live="polite"></ol>
+  <div id="quick" role="group" aria-label="Quick chat bersuara"></div>
+  <form id="chatForm"><input id="chatText" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="Tulis pesan" aria-label="Tulis pesan"><button class="btn main">Kirim</button></form>
+</section>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <dialog id="stats"><div id="statsBody"></div><form method="dialog"><button class="btn main">Tutup</button></form></dialog>
@@ -31,6 +38,8 @@
     <li>Terlanjur chow atau pong padahal tangan sudah jadi? Tombol Menang tetap bisa ditekan sebelum Anda membuang ubin. Pembuang tetap membayar dua kali.</li>
     <li>Bandar tetap jika ia menang atau seri. Selain itu, bandar pindah ke pemain berikutnya.</li>
   </ul>
+  <h3>Chat</h3>
+  <p>Tekan <b>Chat</b> di sebelah nama Anda. Tombol quick chat berbunyi di perangkat semua pemain, atau tulis pesan sendiri. Kalau suara diatur ke Senyap, pesan tetap muncul tanpa bunyi.</p>
   <h3>Mode</h3>
   <ul>
     <li><b>Easy:</b> tombol chow, pong, kong, dan menang muncul hanya saat bisa dipakai.</li>
@@ -59,11 +68,11 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="engine.js?v=7"></script>
-<script src="relay.js?v=7"></script>
-<script src="records.js?v=7"></script>
-<script src="tiles.js?v=7"></script>
-<script src="effects.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="engine.js?v=8"></script>
+<script src="relay.js?v=8"></script>
+<script src="records.js?v=8"></script>
+<script src="tiles.js?v=8"></script>
+<script src="effects.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
