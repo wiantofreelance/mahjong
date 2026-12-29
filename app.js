@@ -325,13 +325,13 @@
   }
 
   /* ---------- Chat ---------- */
-  // Hokkien: [tulisan di tombol, ejaan untuk dibaca suara Indonesia]
+  // Singlish: tulisan di tombol, lalu ejaan untuk suara Inggris, Tionghoa, dan Indonesia
   const QUICK = [
-    ['Lu e hiau sng bo?', 'Lu é hiau seng bo?'],
-    ['Kah kin leh!', 'Kah kin lé!'],
-    ['Walao eh, an cua ane?', 'Walau é, an cua an né?'],
-    ['Wah, ho mia ah!', 'Wah, ho mia ah!'],
-    ['Kam sia, tauke!', 'Kam sia, tauké!']
+    ['U can play or not?', { en: 'You can play or not?', zh: 'You can play or not 啊？', id: 'Yu ken plei o not?' }],
+    ['Faster lah!', { en: 'Faster lah!', zh: 'Faster 啦！', id: 'Fasté la!' }],
+    ['Walao eh, why like that?', { en: 'Wah lao eh, why like that?', zh: '哇佬欸，why like that 啊？', id: 'Walau é, wai laik det?' }],
+    ['Wah, so lucky ah!', { en: 'Wah, so lucky ah!', zh: '哇，so lucky 啊！', id: 'Wah, so laki ah!' }],
+    ['Thank you, boss!', { en: 'Thank you ah, boss!', zh: 'Thank you 啊，boss！', id: 'Tengkyu ah, bos!' }]
   ];
   const CHAT_MAX = 120;
   const chatBox = document.getElementById('chat'), chatLog = document.getElementById('chatLog'), chatText = document.getElementById('chatText'), bubbles = document.getElementById('bubbles');

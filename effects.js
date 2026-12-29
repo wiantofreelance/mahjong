@@ -92,13 +92,17 @@ const FX = (() => {
     } catch { /* tidak ada suara bicara */ }
   }
 
-  // Quick chat Hokkien. Browser tidak punya suara Hokkien; suara Indonesia atau Melayu membaca ejaannya paling dekat.
-  function chat(text) {
+  // Quick chat Singlish. Suara Inggris Singapura jarang ada, jadi berikutnya suara Tionghoa lalu Indonesia
+  // yang membaca kalimat Inggris, karena logatnya lebih dekat daripada suara Inggris Amerika.
+  const ACCENTS = [['en', /^en[-_]sg/i], ['zh', /^yue|^zh[-_](hant[-_])?hk/i], ['zh', /^(zh|cmn)/i], ['en', /^en[-_](my|hk)/i], ['id', /^(id|in|ms)([-_]|$)/i], ['en', /^en/i]];
+  function chat(say) {
     if (mode === 'senyap' || !touched || !('speechSynthesis' in window)) return;
     try {
       if (speechSynthesis.pending) speechSynthesis.cancel(); // jangan menumpuk antrean
-      const all = speechSynthesis.getVoices(), voice = all.find(v => /^(id|in)\b|^(id|in)_/i.test(v.lang)) || all.find(v => /^ms/i.test(v.lang));
-      const u = new SpeechSynthesisUtterance(text);
+      const all = speechSynthesis.getVoices();
+      let kind = 'id', voice = null;
+      for (const [k, re] of ACCENTS) if ((voice = all.find(v => re.test(v.lang)))) { kind = k; break; }
+      const u = new SpeechSynthesisUtterance(say[kind]);
       if (voice) u.voice = voice;
       u.lang = voice ? voice.lang.replace('_', '-') : 'id-ID';
       u.rate = 1; u.pitch = 1.1;
