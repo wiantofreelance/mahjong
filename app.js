@@ -325,13 +325,13 @@
   }
 
   /* ---------- Chat ---------- */
-  // [tulisan di tombol, ucapan untuk suara Hong Kong]
+  // Hokkien: [tulisan di tombol, ejaan untuk dibaca suara Indonesia]
   const QUICK = [
-    ['U can play or not?', '喂！You can play or not 㗎？'],
-    ['Faster lah!', '快啲啦！Faster 啦！'],
-    ['Walao eh, why like that?', '哇佬誒！Why like that 㗎？'],
-    ['Wah, so lucky ah!', '嘩！So lucky 呀！'],
-    ['Thank you, boss!', '多謝老細！Thank you, boss！']
+    ['Lu e hiau sng bo?', 'Lu é hiau seng bo?'],
+    ['Kah kin leh!', 'Kah kin lé!'],
+    ['Walao eh, an cua ane?', 'Walau é, an cua an né?'],
+    ['Wah, ho mia ah!', 'Wah, ho mia ah!'],
+    ['Kam sia, tauke!', 'Kam sia, tauké!']
   ];
   const CHAT_MAX = 120;
   const chatBox = document.getElementById('chat'), chatLog = document.getElementById('chatLog'), chatText = document.getElementById('chatText'), bubbles = document.getElementById('bubbles');
@@ -377,7 +377,7 @@
     while (chatLog.children.length > 60) chatLog.firstChild.remove();
     chatLog.scrollTop = chatLog.scrollHeight;
     if (chatBox.hidden) { if (!mine) { unread++; markChat(); } bubble(m.from, who.textContent, text); }
-    if (quick) FX.chat(quick[0], quick[1]); else if (!mine) FX.play('chat');
+    if (quick) FX.chat(quick[1]); else if (!mine) FX.play('chat');
   }
   // Balon di dekat kursi pengirim. Di ruang tunggu belum ada kursi di meja, jadi memakai pesan biasa.
   function bubble(seat, name, text) {
@@ -784,7 +784,7 @@
     },
     chat() { openChat(chatBox.hidden); },
     closeChat() { openChat(false); },
-    quick(i) { if (sendChat({ q: i })) openChat(false); },
+    quick(i) { openChat(false); if (!sendChat({ q: i })) openChat(true); },
     sort() { manual = null; sel = -1; render(); },
     tile(i) { if (shownStep !== P.v.step) return render(); if (P.v.phase !== 'discard' || P.v.turn !== P.v.seat) return; if (sel === i) drop(); else { sel = i; render(); } },
     drop,

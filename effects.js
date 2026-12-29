@@ -92,21 +92,16 @@ const FX = (() => {
     } catch { /* tidak ada suara bicara */ }
   }
 
-  // Quick chat. Cari suara Hong Kong di perangkat, lalu suara Mandarin, lalu Inggris.
-  function voiceFor() {
-    const all = speechSynthesis.getVoices(), find = re => all.find(v => re.test(v.lang) || re.test(v.name));
-    const hk = find(/^yue|^zh[-_](hant[-_])?hk|cantonese|粵語|粤语/i) || find(/^zh[-_](hant[-_])?tw/i) || find(/^(zh|cmn)/i);
-    return { hk, en: find(/^en[-_](hk|sg|my)/i) || find(/^en/i), none: !all.length };
-  }
-  function chat(text, hkText) {
+  // Quick chat Hokkien. Browser tidak punya suara Hokkien; suara Indonesia atau Melayu membaca ejaannya paling dekat.
+  function chat(text) {
     if (mode === 'senyap' || !touched || !('speechSynthesis' in window)) return;
     try {
       if (speechSynthesis.pending) speechSynthesis.cancel(); // jangan menumpuk antrean
-      const { hk, en, none } = voiceFor(), chinese = hk || none, voice = hk || en;
-      const u = new SpeechSynthesisUtterance(chinese ? hkText : text.replace(/^U /, 'You '));
+      const all = speechSynthesis.getVoices(), voice = all.find(v => /^(id|in)\b|^(id|in)_/i.test(v.lang)) || all.find(v => /^ms/i.test(v.lang));
+      const u = new SpeechSynthesisUtterance(text);
       if (voice) u.voice = voice;
-      u.lang = voice ? voice.lang.replace('_', '-') : 'zh-HK';
-      u.rate = 1.05; u.pitch = 1.1;
+      u.lang = voice ? voice.lang.replace('_', '-') : 'id-ID';
+      u.rate = 1; u.pitch = 1.1;
       speechSynthesis.speak(u);
     } catch { /* tidak ada suara bicara */ }
   }
