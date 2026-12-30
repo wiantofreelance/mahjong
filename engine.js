@@ -120,36 +120,40 @@
   }
 
   /* ---------- Jarak ke tangan siap (untuk bot dan saran) ---------- */
-  function shanten(c, melds) {
-    let best = 8;
+  // Tiap jenis dihitung terpisah dan diingat, lalu digabung. Hasil part: [set * 2 + ada pasang] -> jumlah calon set terbanyak, -1 kalau tidak mungkin.
+  const memo = [new Map(), new Map()];
+  function part(c, from, n) {
+    let key = 0; for (let i = 0; i < n; i++) key = key * 5 + c[from + i];
+    const m0 = memo[n === 9 ? 0 : 1], hit = m0.get(key); if (hit) return hit;
+    const h = c.slice(from, from + n), best = new Array(10).fill(-1), run = n === 9;
     const walk = (i, m, p, pair) => {
-      const v = 8 - 2 * m - Math.min(p, 4 - m) - pair;
-      if (v < best) best = v;
-      while (i < 34 && !c[i]) i++;
-      if (i >= 34 || best < 0) return;
-      const run = i < 27;
-      if (m < 4) {
-        if (c[i] >= 3) { c[i] -= 3; walk(i, m + 1, p, pair); c[i] += 3; }
-        if (run && i % 9 <= 6 && c[i + 1] && c[i + 2]) {
-          c[i]--; c[i + 1]--; c[i + 2]--;
-          walk(i, m + 1, p, pair);
-          c[i]++; c[i + 1]++; c[i + 2]++;
-        }
+      while (i < n && !h[i]) i++;
+      if (i >= n) { const k = m * 2 + pair; if (p > best[k]) best[k] = p; return; }
+      if (h[i] >= 3 && m < 4) { h[i] -= 3; walk(i, m + 1, p, pair); h[i] += 3; }
+      if (h[i] >= 2) { h[i] -= 2; if (!pair) walk(i, m, p, 1); if (p < 4) walk(i, m, p + 1, pair); h[i] += 2; }
+      if (run) {
+        if (i <= 6 && m < 4 && h[i + 1] && h[i + 2]) { h[i]--; h[i + 1]--; h[i + 2]--; walk(i, m + 1, p, pair); h[i]++; h[i + 1]++; h[i + 2]++; }
+        if (p < 4) for (const d of [1, 2]) if (i + d < 9 && h[i + d]) { h[i]--; h[i + d]--; walk(i, m, p + 1, pair); h[i]++; h[i + d]++; }
       }
-      if (c[i] >= 2) {
-        c[i] -= 2;
-        if (!pair) walk(i, m, p, 1);
-        if (m + p < 4) walk(i, m, p + 1, pair);
-        c[i] += 2;
-      }
-      if (run && m + p < 4) {
-        if (i % 9 <= 7 && c[i + 1]) { c[i]--; c[i + 1]--; walk(i, m, p + 1, pair); c[i]++; c[i + 1]++; }
-        if (i % 9 <= 6 && c[i + 2]) { c[i]--; c[i + 2]--; walk(i, m, p + 1, pair); c[i]++; c[i + 2]++; }
-      }
-      const keep = c[i];
-      c[i] = 0; walk(i + 1, m, p, pair); c[i] = keep;
+      h[i]--; walk(i, m, p, pair); h[i]++;
     };
-    walk(0, melds, 0, 0);
+    walk(0, 0, 0, 0);
+    if (m0.size > 60000) m0.clear();
+    m0.set(key, best); return best;
+  }
+  function shanten(c, melds) {
+    let now = new Array(10).fill(-1); now[Math.min(4, melds) * 2] = 0;
+    for (const g of [part(c, 0, 9), part(c, 9, 9), part(c, 18, 9), part(c, 27, 7)]) {
+      const to = new Array(10).fill(-1);
+      for (let i = 0; i < 10; i++) if (now[i] >= 0) for (let j = 0; j < 10; j++) {
+        if (g[j] < 0 || (i & j & 1)) continue;
+        const m = (i >> 1) + (j >> 1); if (m > 4) continue;
+        const k = m * 2 + ((i | j) & 1), p = now[i] + g[j]; if (p > to[k]) to[k] = p;
+      }
+      now = to;
+    }
+    let best = 8;
+    for (let k = 0; k < 10; k++) if (now[k] >= 0) best = Math.min(best, 8 - 2 * (k >> 1) - Math.min(now[k], 4 - (k >> 1)) - (k & 1));
     return best;
   }
 
@@ -189,10 +193,132 @@
     return { t: ties[0].t, s: min };
   }
 
-  /* Bot hanya menerima view, jadi tidak pernah melihat tangan pemain lain. */
-  function botAction(v) {
+  /* ---------- Bot Hard: menimbang nilai tangan, kecepatan, dan bahaya buangan ---------- */
+  // Rencana yang mungkin: bebas, satu jenis campur, satu jenis murni, atau semua pong. d(c) = jarak ke jadi, f = perkiraan faan.
+  function plans(c, melds, seatWind, round) {
+    const out = [], n = melds.length, mine = melds.map(m => suitOf(m.t));
+    const worth = t => (t >= 31 ? 1 : (t === 27 + seatWind) + (t === 27 + round));
+    let base = 0;
+    for (const m of melds) if (m.k !== 'chow') base += worth(m.t);
+    for (let t = 27; t < 34; t++) if (worth(t)) base += c[t] >= 3 ? worth(t) : c[t] === 2 ? TUNE.pair * worth(t) : 0;
+    out.push({ d: x => shanten(x, n), f: base, q: 1 });
+    for (let k = 0; k < 3; k++) {
+      if (mine.some(x => x !== k && x !== 3)) continue;
+      const mask = (x, z) => x.map((q, t) => (suitOf(t) === k || (z && t >= 27) ? q : 0));
+      out.push({ d: x => shanten(mask(x, 1), n), f: 3 + base, q: TUNE.mixed });
+      if (!mine.includes(3)) out.push({ d: x => shanten(mask(x, 0), n), f: 7 + base, q: TUNE.pure });
+    }
+    if (melds.every(m => m.k !== 'chow')) out.push({
+      d: x => { let trip = n, pair = 0; for (const q of x) { if (q >= 3) trip++; else if (q === 2) pair++; } trip = Math.min(4, trip); const p = Math.min(pair, 4 - trip); return 8 - 2 * trip - p - (pair > p ? 1 : 0); },
+      f: 3 + base, q: TUNE.pong
+    });
+    return out;
+  }
+  const points = f => { const x = Math.min(f, LIMIT), i = Math.floor(x); return i === x ? basePoints(i) : basePoints(i) + (x - i) * (basePoints(i + 1) - basePoints(i)); };
+  // Diukur dari ribuan tangan antarbot: peluang maju selangkah tiap putaran menurut jarak ke jadi, dan bahaya lawan menang di tiap putaran.
+  const RATE = [.2, .25, .37, .5, .65, .71, .79, .85, .85], ENDS = [0, 0, .01, .02, .05, .1, .15, .19, .23, .25, .3, .32, .34, .36, .36];
+  const TUNE = { mixed: .6, pure: .45, pong: .55, danger: .25, pair: .4, keep: 4, alone: .65 };
+  // Peluang menyelesaikan langkah s..0 sebelum lawan menang atau tembok habis. first = peluang langkah pertama.
+  function chance(s, first, q, turn, turns) {
+    const p = new Array(s + 2).fill(0); p[s] = 1; let live = 1;
+    for (let i = 0; i < turns; i++) {
+      for (let k = 0; k <= s; k++) { const go = p[k] * (k === s ? first : RATE[k] * q) * live; p[k] -= go / live; if (k) p[k - 1] += go / live; else p[s + 1] += go; }
+      live *= 1 - ENDS[Math.min(ENDS.length - 1, turn + i)];
+    }
+    return p[s + 1];
+  }
+  // Rencana dengan harapan poin terbesar. Tangan tertutup dapat satu faan lagi, tetapi hanya maju dengan ubin yang diambil sendiri.
+  function bestPlan(c, melds, v, seatWind) {
+    const shut = melds.every(m => m.k === 'kong' && m.closed), turns = Math.ceil(v.wall / 4), turn = Math.max(0, Math.floor((84 - v.wall) / 4));
+    let best = null;
+    for (const p of plans(c, melds, seatWind, v.round)) {
+      p.s = p.d(c); if (p.s < 0) p.s = 0;
+      p.pay = (points(p.f) * 4.7 + TUNE.keep); p.value = n => p.pay * chance(n, RATE[n] * p.q, p.q, turn, turns);
+      p.w = p.value(p.s);
+      if (shut) p.w = Math.max(p.w, (points(p.f + 1) * 4.7 + TUNE.keep) * chance(p.s, (p.s ? TUNE.alone : 1) * RATE[p.s] * p.q, p.q * TUNE.alone, turn, turns));
+      if (!best || p.w > best.w) best = p;
+    }
+    return best;
+  }
+  // Kerugian kalau ubin t dipakai lawan untuk menang
+  function risk(v, t, seen) {
+    let r = 0;
+    for (let i = 0; i < 4; i++) {
+      if (i === v.seat) continue;
+      const ms = v.melds[i], turns = v.discards[i].length, ready = Math.min(.85, [.02, .06, .2, .5, .85][ms.length] + Math.max(0, turns - 6) * .035);
+      if (v.discards[i].slice(-4).includes(t)) continue;
+      const suits = new Set(ms.map(m => suitOf(m.t)).filter(x => x < 3)), thrown = v.discards[i].filter(x => x < 27).map(suitOf);
+      let f = ms.reduce((a, m) => a + (m.k !== 'chow' && m.t >= 31 ? 1 : 0), 0), hit = .07;
+      if (ms.length >= 2 && suits.size === 1) { const k = [...suits][0]; if (thrown.filter(x => x === k).length <= 1) { f += 3; hit = suitOf(t) === k ? .16 : t >= 27 ? .08 : .01; } }
+      if (ms.length >= 2 && ms.every(m => m.k !== 'chow')) f += 1.5;
+      if (t >= 27) hit *= [1.2, 1, .7, .15, 0][Math.min(4, seen[t])]; else if (t % 9 === 0 || t % 9 === 8) hit *= .7;
+      r += ready * hit * points(f);
+    }
+    return r;
+  }
+  // Dalam rencana itu: sisakan jarak terpendek dan ubin berguna terbanyak, kecuali buangannya terlalu berbahaya
+  function hardDiscard(v, hand, melds, seatWind) {
+    const c = count(hand), seen = seenCounts(v), plan = bestPlan(c, melds, v, seatWind), rows = [];
+    for (const t of new Set(hand)) {
+      c[t]--; const r = { t, s: plan.d(c), u: 0 }, n = t % 9;
+      if (r.s <= plan.s) for (let k = 0; k < 34; k++) {
+        if (seen[k] >= 4 || (!c[k] && !(k < 27 && [-2, -1, 1, 2].some(d => k + d >= 0 && suitOf(k + d) === suitOf(k) && c[k + d])))) continue;
+        c[k]++; if (plan.d(c) < r.s) r.u += 4 - seen[k]; c[k]--;
+      }
+      c[t]++; r.lone = t >= 27 ? 3 : n === 0 || n === 8 ? 2 : n === 1 || n === 7 ? 1 : 0; rows.push(r);
+    }
+    const top = Math.max(1, ...rows.map(r => r.u));
+    for (const r of rows) r.x = plan.value(Math.max(0, Math.min(8, r.s))) * (r.s <= plan.s ? .6 + .4 * r.u / top : .6) + r.lone * 1e-4 - TUNE.danger * risk(v, r.t, seen);
+    return rows.sort((a, b) => b.x - a.x)[0];
+  }
+  function hardAction(v) {
+    const melds = v.melds[v.seat], seatWind = (v.seat - v.dealer + 4) % 4;
+    if (v.phase === 'discard') {
+      const now = bestPlan(count(v.hand), melds, v, seatWind);
+      for (const k of v.opts.filter(o => o.a === 'kong')) {
+        const rest = v.hand.filter(t => t !== k.t), after = k.kind === 'add' ? melds : melds.concat({ k: 'kong', t: k.t, closed: true });
+        if (bestPlan(count(rest), after, v, seatWind).w >= now.w * .95) return k;
+      }
+      return { a: 'discard', t: hardDiscard(v, v.hand, melds, seatWind).t };
+    }
+    const t = v.last.t; let pick = v.opts.find(o => o.a === 'pass'), top = bestPlan(count(v.hand), melds, v, seatWind).w;
+    for (const o of v.opts) {
+      if (o.a === 'pass' || o.a === 'win') continue;
+      const use = o.a === 'chow' ? [o.t, o.t + 1, o.t + 2] : o.a === 'pung' ? [t, t] : [t, t, t];
+      if (o.a === 'chow') use.splice(use.indexOf(t), 1);
+      const rest = v.hand.slice(); removeTiles(rest, use);
+      const after = melds.concat({ k: o.a, t: o.t, closed: false });
+      const e = bestPlan(count(rest), after, v, seatWind).w;
+      if (e > top) { pick = o; top = e; }
+    }
+    return pick;
+  }
+
+  /* ---------- Bot Easy: melihat ubin satu per satu seperti pemula, tanpa menghitung ---------- */
+  function easyAction(v, rnd) {
+    if (v.phase === 'discard') {
+      const c = count(v.hand), at = (t, d) => (suitOf(t + d) === suitOf(t) && t < 27 && t + d >= 0 ? c[t + d] : 0);
+      let best = null, low = 1e9;
+      for (const t of new Set(v.hand)) {
+        const use = (c[t] - 1) * 3 + Math.min(1, at(t, 1)) * 2 + Math.min(1, at(t, -1)) * 2 + Math.min(1, at(t, 2)) + Math.min(1, at(t, -2)) + rnd() * 3.2;
+        if (use < low) { low = use; best = t; }
+      }
+      return { a: 'discard', t: best };
+    }
+    const take = v.opts.filter(o => o.a === 'pung' || o.a === 'chow');
+    if (take.length && rnd() < (take[0].a === 'pung' ? .6 : .4)) return take[Math.floor(rnd() * take.length)];
+    return v.opts.find(o => o.a === 'pass');
+  }
+
+  /* Bot hanya menerima view, jadi tidak pernah melihat tangan pemain lain. level: easy, medium, atau hard. */
+  function botAction(v, level = 'medium', rnd = Math.random) {
+    const win = v.opts.find(o => o.a === 'win');
+    if (win) return win;
+    return level === 'hard' ? hardAction(v) : level === 'easy' ? easyAction(v, rnd) : mediumAction(v);
+  }
+  // Medium: secepat mungkin menuju jadi, tanpa melihat nilai tangan atau bahaya
+  function mediumAction(v) {
     const find = a => v.opts.find(o => o.a === a);
-    if (find('win')) return find('win');
     const meldN = v.melds[v.seat].length;
     if (v.phase === 'discard') {
       const now = bestDiscard(v);
@@ -419,7 +545,7 @@
     };
   }
 
-  const api = { suitOf, count, decompose, isWin, waits, score, basePoints, shanten, seenCounts, bestDiscard, botAction, newMatch, deal, next, act, pending, autoAction, view, options };
+  const api = { suitOf, count, decompose, isWin, waits, score, basePoints, shanten, seenCounts, bestDiscard, botAction, TUNE, newMatch, deal, next, act, pending, autoAction, view, options };
   root.MJ = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

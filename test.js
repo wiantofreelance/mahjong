@@ -47,9 +47,25 @@ assert.strictEqual(lb[0].best, 0);
   assert(M.act(s, 2, { a: 'pung', t: 4 }) && s.turn === 2 && s.melds[2][0].k === 'pung');
 }
 
+// Kekuatan bot: medium harus jelas di atas easy, dan semua tingkat mengambil kemenangan kalau bisa.
+{
+  const sum = { easy: 0, medium: 0 }, L = ['medium', 'easy', 'easy', 'easy'];
+  for (let g = 0; g < 40; g++) {
+    const s = M.newMatch(1);
+    for (;;) {
+      if (s.phase === 'end') { s.result.pay.forEach((p, i) => { sum[L[(i + g) % 4]] += p; }); if (s.over) break; M.next(s); continue; }
+      const i = M.pending(s)[0], v = M.view(s, i), lv = L[(i + g) % 4], a = M.botAction(v, lv);
+      if (v.opts.some(o => o.a === 'win')) for (const l of ['easy', 'medium', 'hard']) assert.strictEqual(M.botAction(v, l).a, 'win');
+      assert(M.act(s, i, a));
+    }
+  }
+  assert(sum.medium > 0 && sum.easy < 0, 'medium harus menang atas easy');
+}
+
 // Permainan bot penuh: setiap langkah harus sah dan 136 ubin tidak boleh hilang atau bertambah.
 const stat = { menang: 0, seri: 0, chicken: 0, faan: 0, chow: 0, pung: 0, kong: 0 };
 let slowest = 0;
+const LEVELS = ['easy', 'medium', 'hard'];
 for (let g = 0; g < 60; g++) {
   const s = M.newMatch(1, g % 2 === 1); // bergantian Easy dan Expert
   for (let guard = 0; ; guard++) {
@@ -61,7 +77,7 @@ for (let g = 0; g < 60; g++) {
       if (s.expert && s.phase === 'claim') assert.strictEqual(Object.keys(s.claims).length, 3, 'Expert harus menanya semua pemain');
       const v = M.view(s, seat);
       const t0 = performance.now();
-      const a = M.botAction(v);
+      const a = M.botAction(v, LEVELS[(g + seat) % 3]); // tiap meja berisi ketiga tingkat bot
       slowest = Math.max(slowest, performance.now() - t0);
       assert(!M.act(s, (s.turn + 1) % 4, { a: 'discard', t: 99 }));
       assert(M.act(s, seat, a), 'langkah bot ditolak ' + JSON.stringify(a));

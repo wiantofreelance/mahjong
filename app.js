@@ -50,11 +50,12 @@
   /* ---------- Room master ---------- */
   const CLAIM_MS = 5000; // Expert: waktu untuk merebut setiap buangan
   let botTimer, limitTimer, lastStep = -1, hostDeadline = 0, stepAt = 0;
+  const BOTS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], botLevel = v => (BOTS.some(b => b[0] === v) ? v : 'medium');
   const botSeat = i => ({ name: BOT_NAMES[i], human: false, on: true });
   const plays = i => G.seats[i].human && G.seats[i].on;
 
   function newRoom(solo) {
-    G = { solo, code, seats: [{ name: myName, human: true, on: true, token }, botSeat(1), botSeat(2), botSeat(3)], opts: { rounds: 1, limit: solo ? 0 : 30, level: store.get('localStorage', 'level') === 1 ? 1 : 0 }, s: null };
+    G = { solo, code, seats: [{ name: myName, human: true, on: true, token }, botSeat(1), botSeat(2), botSeat(3)], opts: { rounds: 1, limit: solo ? 0 : 30, level: store.get('localStorage', 'level') === 1 ? 1 : 0, bot: botLevel(store.get('localStorage', 'bot')) }, s: null };
   }
   function packet(seat) {
     const s = G.s;
@@ -105,7 +106,7 @@
     }
     const bot = MJ.pending(s).find(i => !plays(i));
     if (bot !== undefined) botTimer = setTimeout(() => {
-      if (MJ.act(s, bot, MJ.botAction(MJ.view(s, bot)))) sync();
+      if (MJ.act(s, bot, MJ.botAction(MJ.view(s, bot), botLevel(G.opts.bot)))) sync();
     }, s.phase === 'claim' ? 450 : 750 + Math.random() * 500);
     if (hostDeadline) limitTimer = setTimeout(() => {
       const step = s.step;
@@ -589,8 +590,10 @@
       <p>${P.solo ? 'Anda melawan 3 bot. Hasilnya tidak dicatat di leaderboard.' : host ? 'Anda room master. Bagikan kode ini ke teman, dan biarkan halaman ini tetap terbuka karena permainan berjalan di browser Anda.' : 'Anda sudah masuk. Room master akan memulai permainan.'}</p>
       <ul class="seats">${P.seats.map((s, i) => `<li class="${s.human ? '' : 'bot'}"><span class="wind cjk">${WIND_CJK[i]}</span><b>${esc(s.name)}${i === P.me ? ' (Anda)' : ''}${i || P.solo ? '' : '<small>Room master</small>'}</b>${
         host && i && s.human ? `<button class="btn ghost" data-do="kick" data-i="${i}">Keluarkan</button>` : ''}</li>`).join('')}</ul>
-      ${pick('level', 'Mode', P.opts.level || 0, [[0, 'Easy'], [1, 'Expert']])}
+      ${pick('level', 'Petunjuk game', P.opts.level || 0, [[0, 'Easy, dengan petunjuk'], [1, 'Expert, tanpa petunjuk']])}
       <p class="about">${P.opts.level ? 'Expert: game tidak memberi tahu apa pun. Anda sendiri yang harus sadar bisa chow, pong, kong, atau menang.' : 'Easy: game memberi tahu saat Anda bisa chow, pong, kong, atau menang.'}</p>
+      ${pick('bot', 'Kemampuan bot', botLevel(P.opts.bot), BOTS)}
+      <p class="about">${{ easy: 'Easy: seperti pemula, sering salah buang dan asal mengambil.', medium: 'Medium: cepat jadi, tetapi tidak mengejar faan besar.', hard: 'Hard: menimbang faan, peluang, dan bahaya ubin yang dibuang.' }[botLevel(P.opts.bot)]}</p>
       <div class="row">${pick('rounds', 'Panjang permainan', P.opts.rounds, [[1, '1 ronde'], [2, '2 ronde'], [4, '4 ronde']])}
         ${pick('limit', 'Batas waktu giliran', P.opts.limit, [[15, '15 detik'], [30, '30 detik'], [60, '60 detik'], [0, 'Tanpa batas']])}</div>
       <div class="row">${host ? `<button class="btn main" data-do="start" data-k="start">Mulai${P.solo ? '' : `: ${n} orang, ${4 - n} bot`}</button>${P.solo ? '' : '<button class="btn" data-do="copy" data-k="copy">Salin undangan</button>'}` : ''}
@@ -823,7 +826,8 @@
   window.addEventListener('hashchange', () => { fromLink(); if (mode === 'home') render(); });
   fromLink();
   document.addEventListener('change', e => {
-    if (mode === 'host' && G && !G.s && ['rounds', 'limit', 'level'].includes(e.target.id)) {
+    if (mode === 'host' && G && !G.s && ['rounds', 'limit', 'level', 'bot'].includes(e.target.id)) {
+      if (e.target.id === 'bot') { G.opts.bot = botLevel(e.target.value); store.set('localStorage', 'bot', G.opts.bot); return sync(); }
       G.opts[e.target.id] = +e.target.value;
       if (e.target.id === 'level') store.set('localStorage', 'level', G.opts.level);
       sync();

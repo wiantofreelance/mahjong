@@ -9,6 +9,8 @@ Mahjong Hong Kong tanpa minimum faan untuk 1 sampai 4 orang. Kursi kosong diisi 
 3. Room master menekan **Mulai**. Halamannya harus tetap terbuka selama bermain.
 4. Kalau seseorang terputus, bot menggantikannya sampai ia masuk lagi dengan nama yang sama.
 
+Kemampuan bot bisa **Easy** (seperti pemula), **Medium** (secepat mungkin jadi), atau **Hard** (menimbang faan, peluang, dan bahaya buangan). Room master memilihnya di ruang tunggu.
+
 Mode **Easy** memberi tahu saat pemain bisa mengambil buangan. Mode **Expert** tidak: semua tombol selalu ada, dan pemain harus sadar sendiri. Room master memilih mode di ruang tunggu.
 
 Tombol **Chat** berisi lima quick chat Singlish yang diucapkan oleh suara di perangkat dan kolom untuk menulis pesan.
