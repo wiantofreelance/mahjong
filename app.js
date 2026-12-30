@@ -74,7 +74,7 @@
     if (s.logged === id) return;
     s.logged = id;
     const r = REC.fromHand(id, G.seats, s.result, Date.now());
-    REC.merge([r]);
+    REC.merge([r]); PUSAT.add('mj-history', r);
     for (const c of conns.values()) send(c, { t: 'hist', list: [r] });
     if (document.getElementById('stats').open) fillStats();
   }
@@ -711,6 +711,8 @@
       <div class="row">${mode === 'host' ? `<button class="btn main" data-do="next" data-k="next">${v.over ? 'Main lagi dari awal' : 'Tangan berikutnya'}</button>` : `<p>Menunggu ${nm(0)} melanjutkan.</p>`}
         <button class="btn ghost" data-do="stats" data-k="stats2">Leaderboard</button>${chatBtn('chat2')}<button class="btn ghost" data-do="hide" data-k="hide">Lihat meja</button></div></div></div>`;
   }
+  let statsState = '';
+  function syncStats() { if (!PUSAT.on) return; statsState = 'muat'; PUSAT.sync('mj-history', REC.all, REC.merge).then(s => { statsState = s; fillStats(); }); }
   function fillStats() {
     const list = REC.all(), top = REC.leaderboard(list), wins = list.filter(r => r.win >= 0).slice(-50).reverse();
     const when = t => new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -719,7 +721,7 @@
       top.map((p, i) => `<tr><td>${i + 1}. ${esc(p.name)}</td><td>${p.points > 0 ? '+' : ''}${p.points}</td><td>${p.wins} dari ${p.hands}</td><td>${p.best === null ? '-' : p.best}</td></tr>`).join('')}</tbody></table>
       <h3>Riwayat menang</h3>${wins.length ? `<ol class="hist">${wins.map(r => `<li><div><b>${who(r, r.win)}</b> +${r.pay[r.win]} poin, ${r.faan} faan</div>
         <small>${esc(r.note)}. ${r.from < 0 ? 'Ambil sendiri' : 'Dari ' + who(r, r.from)}, ${when(r.at)}</small></li>`).join('')}</ol>` : '<p>Belum ada yang menang.</p>'}`
-      : '<p>Belum ada catatan. Hasil setiap tangan di room muncul di sini.</p>') + '<p><small>Main sendiri tidak dicatat. Pakai nama yang sama setiap bermain agar poin Anda terkumpul.</small></p>';
+      : '<p>Belum ada catatan. Hasil setiap tangan di room muncul di sini.</p>') + '<p><small>Main sendiri tidak dicatat. Pakai nama yang sama setiap bermain agar poin Anda terkumpul. ' + PUSAT.note(statsState) + '</small></p>';
   }
   let ticked = 0;
   function tick() {
@@ -765,7 +767,7 @@
     },
     start() { G.s = MJ.newMatch(G.opts.rounds, !!G.opts.level); sync(); },
     next() { if (G.s.over) G.s.id = newId(); if (MJ.next(G.s)) sync(); },
-    stats() { fillStats(); document.getElementById('stats').showModal(); },
+    stats() { syncStats(); fillStats(); document.getElementById('stats').showModal(); },
     kick(i) {
       const c = conns.get(i);
       conns.delete(i); G.seats[i] = botSeat(i);
