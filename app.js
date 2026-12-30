@@ -316,6 +316,7 @@
     render();
   }
   function leave() {
+    counted = false; CATAT.batal();
     if (mode === 'guest') send(link, { t: 'leave' });
     for (const c of conns.values()) send(c, { t: 'bye', msg: 'Room master menutup room.' });
     const p = peer, r = relay, l = link;
@@ -542,7 +543,15 @@
     render();
     return true;
   }
+  // Statistik: satu permainan dimulai saat meja pertama muncul dan selesai saat semua ronde habis.
+  let counted = false;
+  function count() {
+    const v = P && P.v; if (!v) return;
+    if (v.over) { if (counted) { counted = false; const top = Math.max(...v.scores); CATAT.selesai({ hasil: v.scores[P.me] === top ? 'menang' : 'kalah' }); } }
+    else if (!counted) { counted = true; CATAT.mulai({ cara: P.solo ? 'bot' : 'room', peran: P.solo ? undefined : mode === 'host' ? 'pembuat' : 'tamu', pemain: P.seats.filter(s => s.human).length }); }
+  }
   function render() {
+    count();
     FX.music(!!(P && P.v && P.v.phase !== 'end' && (mode === 'host' || mode === 'guest')));
     // Jangan ganti tombol yang sedang ditekan, karena tekanannya akan hilang. Gambar ulang setelah dilepas.
     if (Date.now() - pressAt < 1500) { stale = true; return; }
@@ -569,7 +578,7 @@
            <button class="btn ghost" data-do="solo" data-k="solo">Main sendiri</button>
            <button class="btn ghost" data-do="stats" data-k="stats">Leaderboard</button>
            <button class="btn ghost" data-do="rules" data-k="rules">Cara main</button>`}</div>
-      <p role="status">${esc(status)}</p></section></div>`;
+      <p role="status">${esc(status)}</p>${CATAT.on ? `<p><small>${CATAT.teks()}</small></p>` : ''}</section></div>`;
   }
   function lobbyHTML() {
     const host = mode === 'host', n = P.seats.filter(s => s.human).length;

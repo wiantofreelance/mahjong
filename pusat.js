@@ -3,10 +3,10 @@
    File ini sama persis di repo game dan mahjong. Aturan keamanannya ada di firebase-rules.json (repo game). */
 (function (root) {
   'use strict';
-  const URL_PUSAT = ''; // alamat database, misalnya https://nama-default-rtdb.asia-southeast1.firebasedatabase.app
+  const URL_PUSAT = 'https://game-wianto-default-rtdb.asia-southeast1.firebasedatabase.app';
   const LIMIT = 1500, CHUNK = 100;
   const api = {
-    url: URL_PUSAT,
+    url: root.location && root.location.hostname === 'wiantofreelance.github.io' ? URL_PUSAT : '', // percobaan di komputer sendiri tidak ikut tercatat
     get on() { return !!api.url; },
     async call(path, options) {
       const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12000);

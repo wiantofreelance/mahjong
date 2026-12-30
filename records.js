@@ -27,7 +27,7 @@
     const before = map.size;
     for (const x of list.slice(-MAX)) { const r = clean(x); if (r && !map.has(r.id)) map.set(r.id, r); }
     if (map.size === before) return false;
-    memory = [...map.values()].sort((a, b) => a.at - b.at).slice(-MAX);
+    memory = [...map.values()].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).slice(-MAX);
     try { root.localStorage.setItem(KEY, JSON.stringify(memory)); } catch { /* tetap ada di memori */ }
     return true;
   }
