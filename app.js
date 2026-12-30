@@ -577,7 +577,8 @@
         : `<button class="btn" data-do="create" data-k="create">Buat room baru</button>
            <button class="btn ghost" data-do="solo" data-k="solo">Main sendiri</button>
            <button class="btn ghost" data-do="stats" data-k="stats">Leaderboard</button>
-           <button class="btn ghost" data-do="rules" data-k="rules">Cara main</button>`}</div>
+           <button class="btn ghost" data-do="rules" data-k="rules">Cara main</button>
+           <a class="btn ghost" href="../game/" data-k="lain">Game lain</a>`}</div>
       <p role="status">${esc(status)}</p>${CATAT.on ? `<p><small>${CATAT.teks()}</small></p>` : ''}</section></div>`;
   }
   function lobbyHTML() {

@@ -11,6 +11,7 @@ button{cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .btn{min-height:44px;padding:8px 18px;border:0;border-radius:10px;background:#1d5a4f;color:var(--ivory);font-weight:800}
 .btn:hover{background:#276e61}
+a.btn{display:inline-grid;place-items:center;text-decoration:none}a.btn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .btn.main{background:var(--red);color:#fff}.btn.main:hover{background:#bd3422}
 .btn.win{background:var(--gold);color:#2b2005}
 .btn.ghost{background:none;border:1px solid var(--line)}
