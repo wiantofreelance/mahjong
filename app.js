@@ -580,7 +580,7 @@
            <button class="btn ghost" data-do="stats" data-k="stats">Leaderboard</button>
            <button class="btn ghost" data-do="rules" data-k="rules">Cara main</button>
            <a class="btn ghost" href="../game/" data-k="lain">Game lain</a>`}</div>
-      <p role="status">${esc(status)}</p>${CATAT.on ? `<p><small>${CATAT.teks()}</small></p>` : ''}</section></div>`;
+      <p role="status">${esc(status)}</p></section></div>`;
   }
   function lobbyHTML() {
     const host = mode === 'host', n = P.seats.filter(s => s.human).length;
