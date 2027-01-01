@@ -8,7 +8,7 @@
   'use strict';
   const ID = 'G-E21VMV1HP9'; // measurementId
   const HOST = 'wiantofreelance.github.io', LOG = 'https://game-wianto-default-rtdb.asia-southeast1.firebasedatabase.app/buka/';
-  const HALAMAN = { '/mahjong/': 'Mahjong', '/game/': 'Pilih Game', '/game/kribo/': 'Joget Kribo', '/game/senam/': 'Senam Kribo', '/game/jagoan/': 'Jagoan RT', '/game/cerdas/': 'Adu Cerdas', '/game/balap/': 'Balap Kampung', '/game/zona/': 'Zona Merah' };
+  const HALAMAN = { '/mahjong/': 'Mahjong', '/game/': 'Pilih Game', '/game/kribo/': 'Ayo Party', '/game/senam/': 'Joget Kribo', '/game/jagoan/': 'Jagoan RT', '/game/cerdas/': 'Adu Cerdas', '/game/balap/': 'Balap Kampung', '/game/zona/': 'Zona Merah' };
   const loc = root.location || {}, on = /^G-[A-Z0-9]+$/.test(ID) && loc.hostname === HOST;
   const OK = ['cara', 'peran', 'pemain', 'karakter', 'hasil', 'detik']; // hanya isian ini yang boleh dikirim
   let now = null; // permainan yang sedang berjalan
