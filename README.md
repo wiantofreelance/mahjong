@@ -13,7 +13,7 @@ Kemampuan bot bisa **Easy** (seperti pemula), **Medium** (secepat mungkin jadi),
 
 Mode **Easy** memberi tahu saat pemain bisa mengambil buangan. Mode **Expert** tidak: semua tombol selalu ada, dan pemain harus sadar sendiri. Room master memilih mode di ruang tunggu.
 
-Tombol **Chat** berisi lima quick chat Singlish yang diucapkan oleh suara di perangkat dan kolom untuk menulis pesan.
+Tombol **Chat** berisi 17 quick chat dan tiga tombol teriak nama lawan, yang diucapkan oleh suara di perangkat, serta kolom untuk menulis pesan.
 
 Riwayat dan leaderboard disimpan di browser setiap pemain dan digabung otomatis saat bertemu di room. Pakai nama yang sama setiap bermain. Main sendiri tidak dicatat.
 

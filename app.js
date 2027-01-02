@@ -48,8 +48,7 @@
   }
 
   /* ---------- Room master ---------- */
-  const CLAIM_MS = 5000; // Expert: waktu untuk merebut setiap buangan
-  let botTimer, limitTimer, lastStep = -1, hostDeadline = 0, stepAt = 0;
+  let botTimer, limitTimer, lastStep = -1, stepAt = 0;
   const BOTS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], botLevel = v => (BOTS.some(b => b[0] === v) ? v : 'medium');
   const botSeat = i => ({ name: BOT_NAMES[i], human: false, on: true });
   const plays = i => G.seats[i].human && G.seats[i].on;
@@ -57,12 +56,13 @@
   function newRoom(solo) {
     G = { solo, code, seats: [{ name: myName, human: true, on: true, token }, botSeat(1), botSeat(2), botSeat(3)], opts: { rounds: 1, limit: solo ? 0 : 30, level: store.get('localStorage', 'level') === 1 ? 1 : 0, bot: botLevel(store.get('localStorage', 'bot')) }, s: null };
   }
+  const dueOf = seat => G.s && G.s.phase !== 'end' ? MJ.due(G.s, seat, stepAt, G.opts.limit, plays) : { at: 0, longgar: false };
   function packet(seat) {
-    const s = G.s;
+    const s = G.s, d = dueOf(seat);
     return {
       t: 'sync', me: seat, solo: G.solo, code: G.code, opts: G.opts,
       seats: G.seats.map(({ name, human, on }) => ({ name, human, on })),
-      v: s && MJ.view(s, seat), left: hostDeadline ? Math.max(0, hostDeadline - Date.now()) : 0
+      v: s && MJ.view(s, seat), left: d.at ? Math.max(0, d.at - Date.now()) : 0, longgar: d.longgar
     };
   }
   function send(c, m) { try { if (c && c.open) c.send(m); } catch (e) { console.warn('Gagal mengirim', e); } }
@@ -90,29 +90,18 @@
   function schedule() {
     clearTimeout(botTimer); clearTimeout(limitTimer);
     const s = G.s;
-    if (!s || s.phase === 'end') { hostDeadline = 0; lastStep = -1; return; }
-    if (s.step !== lastStep) {
-      lastStep = s.step;
-      const sec = G.opts.limit && (s.phase === 'claim' ? Math.min(15, G.opts.limit) : G.opts.limit);
-      stepAt = Date.now();
-      hostDeadline = sec ? stepAt + sec * 1000 : 0;
-    }
-    if (s.expert && s.phase === 'claim') {
-      // Pemain berikutnya boleh berpikir sampai batas giliran. Setelah ia mengambil ubin, kesempatan yang lain habis,
-      // tetapi mereka selalu mendapat waktu minimal.
-      const nxt = s.last.rob ? -1 : (s.last.from + 1) % 4;
-      const thinking = nxt >= 0 && plays(nxt) && MJ.pending(s).includes(nxt);
-      hostDeadline = !thinking ? stepAt + CLAIM_MS : G.opts.limit ? stepAt + Math.min(15, G.opts.limit) * 1000 : 0;
-    }
+    if (!s || s.phase === 'end') { lastStep = -1; return; }
+    if (s.step !== lastStep) { lastStep = s.step; stepAt = Date.now(); }
     const bot = MJ.pending(s).find(i => !plays(i));
     if (bot !== undefined) botTimer = setTimeout(() => {
       if (MJ.act(s, bot, MJ.botAction(MJ.view(s, bot), botLevel(G.opts.bot)))) sync();
     }, s.phase === 'claim' ? 450 : 750 + Math.random() * 500);
-    if (hostDeadline) limitTimer = setTimeout(() => {
+    const wajib = MJ.pending(s).map(i => ({ i, ...dueOf(i) })).filter(d => d.at && !d.longgar), first = Math.min(...wajib.map(d => d.at));
+    if (wajib.length) limitTimer = setTimeout(() => {
       const step = s.step;
-      for (const i of MJ.pending(s)) if (s.step === step) MJ.act(s, i, MJ.autoAction(s, i));
+      for (const d of wajib) if (d.at <= first && s.step === step) MJ.act(s, d.i, MJ.autoAction(s, d.i));
       sync();
-    }, Math.max(0, hostDeadline - Date.now()) + (s.expert ? 900 : 300)); // kelonggaran untuk sambungan yang lambat
+    }, Math.max(0, first - Date.now()) + (s.expert ? 900 : 300)); // kelonggaran untuk sambungan yang lambat
   }
   function hostDo(seat, m) {
     const s = G.s;
@@ -311,7 +300,7 @@
   function home(msg = '') {
     clearTimeout(botTimer); clearTimeout(limitTimer); clearTimeout(resultTimer);
     FX.clear(); endChat();
-    G = P = null; mode = 'home'; status = msg; seated = false; lastStep = -1; hostDeadline = 0;
+    G = P = null; mode = 'home'; status = msg; seated = false; lastStep = -1;
     store.set('sessionStorage', 'room', null);
     store.set('sessionStorage', 'guest', null);
     render();
@@ -327,17 +316,43 @@
   }
 
   /* ---------- Chat ---------- */
-  // Singlish: tulisan di tombol, lalu ejaan untuk suara Inggris, Tionghoa, dan Indonesia
+  // Singlish: tulisan di tombol, ejaan untuk suara Inggris, Tionghoa, dan Indonesia, lalu kecepatan bicara
   const QUICK = [
     ['U can play or not?', { en: 'You can play or not?', zh: 'You can play or not 啊？', id: 'Yu ken plei o not?' }],
     ['Faster lah!', { en: 'Faster lah!', zh: 'Faster 啦！', id: 'Fasté la!' }],
     ['Walao eh, why like that?', { en: 'Wah lao eh, why like that?', zh: '哇佬欸，why like that 啊？', id: 'Walau é, wai laik det?' }],
     ['Wah, so lucky ah!', { en: 'Wah, so lucky ah!', zh: '哇，so lucky 啊！', id: 'Wah, so laki ah!' }],
-    ['Thank you, boss!', { en: 'Thank you ah, boss!', zh: 'Thank you 啊，boss！', id: 'Tengkyu ah, bos!' }]
+    ['Thank you, boss!', { en: 'Thank you ah, boss!', zh: 'Thank you 啊，boss！', id: 'Tengkyu ah, bos!' }],
+    ['Noob lah!', { en: 'Noob lah!', zh: 'Noob 啦！', id: 'Nub la!' }],
+    ['So slow!', { en: 'So slow!', zh: 'So slow 啊！', id: 'So slou!' }],
+    ['Cry lah!', { en: 'Cry lah!', zh: 'Cry 啦！', id: 'Krai la!' }],
+    ['Too easy!', { en: 'Too easy!', zh: 'Too easy 啦！', id: 'Tu isi!' }],
+    ['Sleeping ah?', { en: 'Sleeping ah?', zh: 'Sleeping 啊？', id: 'Sliping ah?' }],
+    ['Wrong tile!', { en: 'Wrong tile!', zh: 'Wrong tile 啦！', id: 'Rong tail!' }],
+    ['Scared ah?', { en: 'Scared ah?', zh: 'Scared 啊？', id: 'Skérd ah?' }],
+    ['Bye bye!', { en: 'Bye bye!', zh: 'Bye bye 啦！', id: 'Bai bai!' }],
+    ['Give up lah!', { en: 'Give up lah!', zh: 'Give up 啦！', id: 'Giv ap la!' }],
+    ['Blind ah?', { en: 'Blind ah?', zh: 'Blind 啊？', id: 'Blaind ah?' }],
+    ['Aiyo, so weak!', { en: 'Aiyo, so weak!', zh: '哎哟，so weak 啊！', id: 'Aiyo, so wik!' }],
+    ['NYAKKKK', { en: 'Nyaaaak!', zh: 'Nyaaaak!', id: 'Nyaaak!' }, .7] // tampil paling atas
   ];
   const CHAT_MAX = 120;
   const chatBox = document.getElementById('chat'), chatLog = document.getElementById('chatLog'), chatText = document.getElementById('chatText'), bubbles = document.getElementById('bubbles');
-  document.getElementById('quick').innerHTML = QUICK.map(([t], i) => `<button class="btn" data-do="quick" data-i="${i}">${esc(t)}</button>`).join('');
+  // Teriak nama: huruf vokal pertama dan terakhir dipanjangkan, misalnya Steven menjadi Steeeeeeveeeenn ahhhh.
+  const calledName = name => String(name || '').replace(/^Bot /, '').trim() || 'Teman';
+  function shoutName(name) {
+    const s = calledName(name), at = [...s.matchAll(/[aiueo]/gi)].map(m => m.index), first = at[0], last = at[at.length - 1];
+    const long = [...s.matchAll(/[\s\S]/gu)].map(({ 0: c, index: i }) => i === first ? c + c.toLowerCase().repeat(5) : i === last ? c + c.toLowerCase().repeat(3) : c).join('');
+    return long.replace(/[b-df-hj-np-tv-z]$/i, c => c + c.toLowerCase().repeat(at.length ? 1 : 4)) + ' ahhhh';
+  }
+  const quickBox = document.getElementById('quick');
+  let quickSeen = '';
+  function fillQuick() {
+    const btn = ([t], i) => `<button class="btn" data-do="quick" data-i="${i}">${esc(t)}</button>`, top = QUICK.length - 1;
+    const html = btn(QUICK[top], top).replace('"btn"', '"btn top"') + (P ? [1, 2, 3].map(r => (P.me + r) % 4).map(i => `<button class="btn shout" data-do="shout" data-i="${i}">${esc(shoutName(P.seats[i].name))}</button>`).join('') : '')
+      + QUICK.slice(0, top).map(btn).join('');
+    if (html !== quickSeen) quickBox.innerHTML = quickSeen = html;
+  }
   let unread = 0, chatAt = 0;
   const chatTimes = [[], [], [], []]; // batas kiriman per kursi, dijaga room master
   const chatLabel = () => 'Chat' + (unread ? ` (${unread})` : '');
@@ -348,15 +363,17 @@
   }
   function openChat(on) {
     chatBox.hidden = !on;
+    if (on) fillQuick();
     if (on) { unread = 0; markChat(); bubbles.innerHTML = ''; chatLog.scrollTop = chatLog.scrollHeight; }
   }
   function endChat() { openChat(false); unread = 0; chatLog.innerHTML = bubbles.innerHTML = ''; chatText.value = ''; }
   function hostChat(seat, m) {
     const now = Date.now(), recent = chatTimes[seat] = chatTimes[seat].filter(t => now - t < 5000);
-    const q = Number.isInteger(m.q) && QUICK[m.q] ? m.q : -1, text = q < 0 ? String(m.text || '').trim().slice(0, CHAT_MAX) : '';
+    const q = Number.isInteger(m.q) && QUICK[m.q] ? m.q : -1, to = q < 0 && Number.isInteger(m.to) && G.seats[m.to] && m.to !== seat ? m.to : -1;
+    const text = q >= 0 ? '' : to >= 0 ? shoutName(G.seats[to].name) : String(m.text || '').trim().slice(0, CHAT_MAX);
     if ((q < 0 && !text) || recent.length >= 5) return;
     recent.push(now);
-    const msg = { t: 'chat', from: seat, name: G.seats[seat].name, q, text };
+    const msg = { t: 'chat', from: seat, name: G.seats[seat].name, q, to, text };
     for (const c of conns.values()) send(c, msg);
     hear(msg);
   }
@@ -379,7 +396,9 @@
     while (chatLog.children.length > 60) chatLog.firstChild.remove();
     chatLog.scrollTop = chatLog.scrollHeight;
     if (chatBox.hidden) { if (!mine) { unread++; markChat(); } bubble(m.from, who.textContent, text); }
-    if (quick) FX.chat(quick[1]); else if (!mine) FX.play('chat');
+    if (quick) FX.chat(quick[1], quick[2]);
+    else if (P.seats[m.to]) { const n = calledName(P.seats[m.to].name); FX.chat({ en: n + ', aaaah!', zh: n + '，啊啊啊！', id: n + ', aaaah!' }, .6); } // pelan, supaya namanya terdengar panjang
+    else if (!mine) FX.play('chat');
   }
   // Balon di dekat kursi pengirim. Di ruang tunggu belum ada kursi di meja, jadi memakai pesan biasa.
   function bubble(seat, name, text) {
@@ -390,16 +409,24 @@
     const el = document.createElement('div'), who = document.createElement('b');
     el.dataset.seat = seat; who.textContent = name;
     el.append(who, text);
-    bubbles.append(el);
+    bubbles.append(el); place(el);
+    setTimeout(() => el.remove(), 4500);
+  }
+  function place(el) {
+    const rel = (el.dataset.seat - P.me + 4) % 4, at = app.querySelector('.table .seat.s' + rel);
+    if (!at) return el.remove();
     const r = at.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
     el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + (rel ? (r.width - w) / 2 : 0))) + 'px';
     el.style.top = Math.max(8, Math.min(innerHeight - h - 8, rel ? r.bottom + 6 : r.top - h - 6)) + 'px';
-    setTimeout(() => el.remove(), 4500);
   }
+  addEventListener('resize', () => { for (const el of [...bubbles.children]) place(el); }); // keyboard HP menutup, atau layar diputar
   document.getElementById('chatForm').addEventListener('submit', e => {
     e.preventDefault();
     const text = chatText.value.trim();
-    if (text && sendChat({ text })) chatText.value = '';
+    if (!text) return;
+    // Kotaknya ditutup dulu seperti quick chat, supaya popup-nya terlihat di meja.
+    openChat(false); chatText.blur();
+    if (sendChat({ text })) chatText.value = ''; else { openChat(true); chatText.focus(); }
   });
   chatBox.addEventListener('keydown', e => { if (e.key === 'Escape') openChat(false); });
 
@@ -496,6 +523,7 @@
     if (!old || !v || old.step !== v.step) freshMoved = false;
     if (!old || !v || old.step !== v.step) picking = null;
     P = p;
+    if (!chatBox.hidden) fillQuick();
     deadline = p.left ? Date.now() + p.left : 0;
     const who = i => (i === p.me ? 'Anda' : p.seats[i].name), total = x => x.discards.reduce((n, d) => n + d.length, 0);
     let called = false;
@@ -633,7 +661,7 @@
     const mine = v.phase === 'discard' && v.turn === v.seat;
     let say = '', sub = '';
     if (mine) { say = 'Giliran Anda'; sub = sel < 0 ? 'Ketuk ubin, atau seret ke meja untuk membuang' : TILE.name(shown()[sel]) + ': ketuk lagi untuk membuang'; }
-    else if (v.phase === 'claim' && v.opts.length) { say = v.last.rob ? 'Rebut kong ini?' : `Ambil ${TILE.name(v.last.t)}?`; sub = 'Dari ' + esc(P.seats[v.last.from].name); }
+    else if (v.phase === 'claim' && v.opts.length) { say = v.last.rob ? 'Rebut kong ini?' : `Ambil ${TILE.name(v.last.t)}?`; sub = masih() && P.opts.limit ? 'Masih bisa diambil' : 'Dari ' + esc(P.seats[v.last.from].name); }
     else if (v.phase === 'claim') say = waiting(v);
     else if (v.phase === 'discard') say = `Giliran ${esc(P.seats[v.turn].name)}`;
     return `<div class="say">${say} <span id="time"></span><small>${sub}</small></div>${btns}${mine ? `<button class="btn main" data-do="drop" data-k="drop" ${sel < 0 ? 'disabled' : ''}>Buang</button>` : ''}`;
@@ -641,6 +669,8 @@
   /* ---------- Mode Expert ---------- */
   const ASK = ['pass', 'chow', 'pung', 'kong', 'win'];
   const SAID = { chow: 'Chow dicatat, pong pemain lain didahulukan', pung: 'Pong dicatat, menunggu pemain lain', kong: 'Kong dicatat, menunggu pemain lain', win: 'Menang dicatat, menunggu pemain lain' };
+  // Waktu minimal sudah habis, tetapi pemain berikutnya belum mengambil ubin.
+  const masih = () => !!P.longgar && Date.now() >= deadline;
   const waiting = v => SAID[v.said] || 'Menunggu pemain lain';
   const iDraw = v => v.phase === 'claim' && !v.last.rob && (v.last.from + 1) % 4 === v.seat;
   const MOCK = {
@@ -666,7 +696,7 @@
     else if (v.phase === 'claim') {
       const who = v.last.from === v.seat ? 'Anda' : esc(P.seats[v.last.from].name);
       say = `${who} ${v.last.rob ? 'mau kong' : 'membuang'} ${TILE.name(v.last.t)}`;
-      sub = !open ? waiting(v) : iDraw(v) ? 'Giliran Anda mengambil ubin' : v.last.rob ? 'Diam saja, atau rebut?' : 'Mau direbut?';
+      sub = !open ? waiting(v) : iDraw(v) ? 'Giliran Anda mengambil ubin' : v.last.rob ? 'Diam saja, atau rebut?' : masih() ? 'Masih bisa direbut, menunggu ' + esc(P.seats[(v.last.from + 1) % 4].name) : !deadline ? 'Kesempatan terakhir!' : 'Mau direbut?';
     }
     const label = [open && !iDraw(v) ? 'Lewati' : 'Ambil ubin', 'Chow', 'Pong', 'Kong', 'Menang'];
     return `<div class="say">${say} <span id="time"></span><small>${sub}</small></div>${mine ? `<button class="btn main" data-do="drop" data-k="drop" ${sel < 0 ? 'disabled' : ''}>Buang</button>` : ''}
@@ -739,7 +769,8 @@
   let ticked = 0;
   function tick() {
     const el = document.getElementById('time'), left = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
-    if (el) el.textContent = deadline ? `(${left} dtk)` : '';
+    if (el) el.textContent = deadline && (left || !(P && P.longgar)) ? `(${left} dtk)` : '';
+    if (ticked && !left && P && P.longgar) { ticked = 0; render(); }
     if (stale && Date.now() - pressAt >= 1500) render();
     if (left !== ticked && left > 0 && left <= 5 && P && P.v && P.v.opts.length && !(expert() && P.v.phase === 'claim')) FX.play('tick');
     ticked = left;
@@ -799,6 +830,7 @@
     },
     chat() { openChat(chatBox.hidden); },
     closeChat() { openChat(false); },
+    shout(i) { openChat(false); if (!sendChat({ to: i, text: shoutName(P.seats[i].name) })) openChat(true); },
     quick(i) { openChat(false); if (!sendChat({ q: i })) openChat(true); },
     sort() { manual = null; sel = -1; render(); },
     tile(i) { if (shownStep !== P.v.step) return render(); if (P.v.phase !== 'discard' || P.v.turn !== P.v.seat) return; if (sel === i) drop(); else { sel = i; render(); } },

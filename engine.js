@@ -531,6 +531,17 @@
     if (s.phase === 'claim') return Object.keys(s.claims).filter(k => !s.resp[k]).map(Number);
     return [];
   }
+  /* Batas waktu satu pemain. at = saat langkah ini dimulai, sec = batas giliran (0 tanpa batas), plays(i) = kursi i dimainkan orang.
+     Pemain berikutnya boleh chow, pong, atau berpikir selama ia belum mengambil ubin, sampai batas gilirannya habis.
+     Yang lain dijamin waktu minimal (Expert 5 detik, Easy 15 detik). Kalau pemain berikutnya belum menjawab, mereka masih boleh merebut (longgar). */
+  function due(s, seat, at, sec, plays) {
+    if (s.phase === 'discard') return { at: sec ? at + sec * 1000 : 0, longgar: false };
+    if (!pending(s).includes(seat)) return { at: 0, longgar: false };
+    const nxt = s.last.rob ? -1 : (s.last.from + 1) % 4, thinking = nxt >= 0 && plays(nxt) && pending(s).includes(nxt);
+    if (thinking && seat === nxt) return { at: sec ? at + sec * 1000 : 0, longgar: false };
+    const min = s.expert ? 5 : Math.min(15, sec);
+    return { at: min ? at + min * 1000 : 0, longgar: thinking };
+  }
   function autoAction(s, seat) {
     if (s.phase === 'claim') return { a: 'pass' };
     const h = s.hands[seat];
@@ -545,7 +556,7 @@
     };
   }
 
-  const api = { suitOf, count, decompose, isWin, waits, score, basePoints, shanten, seenCounts, bestDiscard, botAction, TUNE, newMatch, deal, next, act, pending, autoAction, view, options };
+  const api = { suitOf, count, decompose, isWin, waits, score, basePoints, shanten, seenCounts, bestDiscard, botAction, TUNE, newMatch, deal, next, act, pending, due, autoAction, view, options };
   root.MJ = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito+Sans:wght@400;600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <div id="defs" hidden></div>
@@ -39,11 +39,12 @@
     <li>Bandar tetap jika ia menang atau seri. Selain itu, bandar pindah ke pemain berikutnya.</li>
   </ul>
   <h3>Chat</h3>
-  <p>Tekan <b>Chat</b> di sebelah nama Anda. Tombol quick chat berbunyi di perangkat semua pemain, atau tulis pesan sendiri. Kalau suara diatur ke Senyap, pesan tetap muncul tanpa bunyi.</p>
+  <p>Tekan <b>Chat</b> di sebelah nama Anda. Tombol quick chat berbunyi di perangkat semua pemain, tombol merah meneriakkan nama lawan, atau tulis pesan sendiri. Kalau suara diatur ke Senyap, pesan tetap muncul tanpa bunyi.</p>
   <h3>Mode</h3>
   <ul>
     <li><b>Easy:</b> tombol chow, pong, kong, dan menang muncul hanya saat bisa dipakai.</li>
-    <li><b>Expert:</b> semua tombol selalu ada dan game tidak memberi petunjuk. Tekan <b>Ambil ubin</b> untuk mengambil dari tembok. Kalau ternyata Anda bisa pong, kesempatan itu hilang. Setiap buangan bisa direbut minimal 5 detik.</li>
+    <li><b>Expert:</b> semua tombol selalu ada dan game tidak memberi petunjuk. Tekan <b>Ambil ubin</b> untuk mengambil dari tembok. Kalau ternyata Anda bisa pong, kesempatan itu hilang. Setiap buangan bisa direbut minimal 5 detik, dan lebih lama kalau pemain berikutnya belum mengambil ubin.</li>
+    <li>Di kedua mode, Anda bisa chow selama belum mengambil ubin dan batas waktu giliran belum habis.</li>
   </ul>
   <h3>Nilai faan</h3>
   <table>
@@ -68,13 +69,13 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="engine.js?v=11"></script>
+<script src="engine.js?v=12"></script>
 <script src="relay.js?v=10"></script>
 <script src="catat.js?v=3"></script>
 <script src="pusat.js?v=2"></script>
 <script src="records.js?v=11"></script>
 <script src="tiles.js?v=10"></script>
-<script src="effects.js?v=10"></script>
-<script src="app.js?v=15"></script>
+<script src="effects.js?v=11"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

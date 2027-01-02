@@ -96,5 +96,15 @@ for (let g = 0; g < 60; g++) {
     M.next(s);
   }
 }
+// Batas waktu tiap pemain: kursi 0 membuang, kursi 1 pemain berikutnya dan bisa chow, kursi 2 bisa pong, kursi 3 tidak bisa apa-apa.
+for (const expert of [0, 1]) for (const sec of [0, 15, 30, 60]) {
+  const meja = () => { const s = M.newMatch(1, expert), d = [0, 9, 12, 15, 18, 21, 24, 27, 28, 29, 30, 31, 32]; s.hands = [[4, ...d.slice(1)], [3, 5, ...d.slice(2)], [4, 4, ...d.slice(2)], d.slice()]; s.hands[0].push(33); Object.assign(s, { turn: 0, drawn: 33 }); assert(M.act(s, 0, { a: 'discard', t: 4 })); return s; };
+  const T = 1e6, ya = () => true, min = expert ? 5 : Math.min(15, sec), akhir = n => (n ? T + n * 1000 : 0); let s = meja();
+  assert.deepStrictEqual(M.due(s, 1, T, sec, ya), { at: akhir(sec), longgar: false }, 'chow sampai batas giliran'); assert.deepStrictEqual(M.due(s, 2, T, sec, ya), { at: akhir(min), longgar: true });
+  assert.deepStrictEqual(M.due(s, 3, T, sec, ya), { at: expert ? akhir(5) : 0, longgar: !!expert }); assert.deepStrictEqual(M.due(s, 2, T, sec, i => i !== 1), { at: akhir(min), longgar: false }, 'pemain berikutnya bot');
+  for (const a of [{ a: 'pass' }, { a: 'chow', t: 3 }]) { s = meja(); const lama = M.due(s, 2, T, sec, ya).at; assert(M.act(s, 1, a) && s.phase === 'claim'); assert.deepStrictEqual(M.due(s, 2, T, sec, ya), { at: lama, longgar: false }, 'angka tidak melompat'); assert.strictEqual(M.due(s, 1, T, sec, ya).at, 0); }
+  s = meja(); M.act(s, 2, { a: 'pass' }); if (expert) M.act(s, 3, { a: 'pass' }); assert(s.phase === 'claim' && M.options(s, 1).some(o => o.a === 'chow'), 'chow tetap bisa selama belum mengambil ubin'); assert(M.act(s, 1, { a: 'chow', t: 3 }) && s.phase === 'discard' && s.turn === 1);
+  assert.deepStrictEqual(M.due(s, 3, T, sec, ya), { at: akhir(sec), longgar: false });
+}
 stat.faan = +(stat.faan / stat.menang).toFixed(2);
 console.log('Semua tes lulus.', stat, 'langkah bot terlama', Math.round(slowest) + ' ms');

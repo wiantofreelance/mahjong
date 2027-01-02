@@ -95,7 +95,7 @@ const FX = (() => {
   // Quick chat Singlish. Suara Inggris Singapura jarang ada, jadi berikutnya suara Tionghoa lalu Indonesia
   // yang membaca kalimat Inggris, karena logatnya lebih dekat daripada suara Inggris Amerika.
   const ACCENTS = [['en', /^en[-_]sg/i], ['zh', /^yue|^zh[-_](hant[-_])?hk/i], ['zh', /^(zh|cmn)/i], ['en', /^en[-_](my|hk)/i], ['id', /^(id|in|ms)([-_]|$)/i], ['en', /^en/i]];
-  function chat(say) {
+  function chat(say, rate = 1) {
     if (mode === 'senyap' || !touched || !('speechSynthesis' in window)) return;
     try {
       if (speechSynthesis.pending) speechSynthesis.cancel(); // jangan menumpuk antrean
@@ -105,7 +105,7 @@ const FX = (() => {
       const u = new SpeechSynthesisUtterance(say[kind]);
       if (voice) u.voice = voice;
       u.lang = voice ? voice.lang.replace('_', '-') : 'id-ID';
-      u.rate = 1; u.pitch = 1.1;
+      u.rate = rate; u.pitch = 1.1;
       speechSynthesis.speak(u);
     } catch { /* tidak ada suara bicara */ }
   }
